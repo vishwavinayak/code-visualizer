@@ -1,0 +1,38 @@
+[project]
+name = "code-visualizer-mcp"
+version = "0.1.0"
+description = "MCP server that generates Excalidraw diagrams to visualize LeetCode algorithm execution step-by-step"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Vishwa Vinayak" }]
+keywords = ["mcp", "excalidraw", "leetcode", "algorithm", "visualization"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Education",
+]
+dependencies = [
+    "mcp[cli]>=1.0",
+]
+
+[project.scripts]
+code-visualizer = "code_visualizer.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/code_visualizer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
