@@ -49,9 +49,12 @@ cd code-visualizer-mcp
 uv sync
 ```
 
-### MCP Configuration
+### 🔌 Client Integration & Ways to Use
 
-Add to your `claude_desktop_config.json` or MCP client config:
+This MCP server is standard Model Context Protocol compliant and works with a variety of AI assistants and IDEs:
+
+#### 1. Claude Desktop
+Add to `claude_desktop_config.json` (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS or `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
 ```json
 {
@@ -67,6 +70,60 @@ Add to your `claude_desktop_config.json` or MCP client config:
     }
   }
 }
+```
+
+#### 2. Google Antigravity (AGY)
+Add to your Antigravity MCP config file (`~/.gemini/antigravity/mcp_config.json` or your project settings):
+
+```json
+{
+  "mcpServers": {
+    "code-visualizer": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/to/code-visualizer-mcp",
+        "run",
+        "code-visualizer"
+      ]
+    }
+  }
+}
+```
+
+#### 3. Cursor IDE
+1. Open **Cursor Settings** > **Features** > **MCP**.
+2. Click **+ Add New MCP Server**.
+3. Set **Name**: `code-visualizer`, **Type**: `stdio`
+4. Set **Command**:
+   ```bash
+   uv --directory /absolute/path/to/code-visualizer-mcp run code-visualizer
+   ```
+
+#### 4. VS Code (Cline / Roo Code / Continue)
+Add to your extension's MCP settings file (e.g. `cline_mcp_settings.json`):
+
+```json
+{
+  "mcpServers": {
+    "code-visualizer": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/absolute/path/to/code-visualizer-mcp",
+        "run",
+        "code-visualizer"
+      ]
+    }
+  }
+}
+```
+
+#### 5. MCP Inspector (Interactive Testing)
+To test and debug tools directly in a browser UI without an AI assistant:
+
+```bash
+npx @modelcontextprotocol/inspector uv --directory /absolute/path/to/code-visualizer-mcp run code-visualizer
 ```
 
 ### CLI Usage
@@ -129,7 +186,7 @@ code-visualizer-mcp/
 ├── docs/
 │   └── architecture.md            # System architecture & workflow guide
 │
-└── output/                        # Generated .excalidraw files (git-ignored)
+└── output/                        # Generated .excalidraw files 
 ```
 
 ---
