@@ -6,6 +6,8 @@ An MCP server that generates **Excalidraw diagrams** to visualize algorithm exec
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![MCP](https://img.shields.io/badge/MCP-Compatible-purple)
 
+![Code Visualizer Output](examples/image.png)
+
 ---
 
 ## ✨ Features
