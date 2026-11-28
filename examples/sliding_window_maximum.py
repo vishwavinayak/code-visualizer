@@ -53,11 +53,10 @@ steps = [
 res = visualize_trace_diagram(
     title="LeetCode 239: Sliding Window Maximum — nums=[8, 7, 6, 9], k=2",
     steps=steps,
-    layout_direction="vertical",
 )
 
 print(f"\n{'=' * 56}")
-print(f"🎉 SINGLE FILE GENERATED SUCCESSFULLY!")
-print(f"📁 Output: {res['filepath']}")
-print(f"📊 Elements: {res['element_count']} | Steps: {res['step_count']}")
+print(f"🎉 INTERACTIVE HTML TRACE GENERATED!")
+print(f"🌐 Output: {res['filepath']}")
+print(f"📊 Steps: {res['step_count']}")
 print(f"{'=' * 56}\n")

@@ -1,8 +1,8 @@
 """Code Algorithm Visualizer — MCP Server.
 
 FastMCP server entry point that exposes visualization tools for
-generating Excalidraw diagrams of algorithm data structures.
-Always prefer generating a SINGLE Excalidraw file containing all iterations.
+generating interactive HTML/SVG algorithm visualizations.
+Always prefer generating a SINGLE HTML file containing all iterations.
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ logger = logging.getLogger(__name__)
 mcp = FastMCP(
     name="code-visualizer",
     instructions=(
-        "A LeetCode algorithm visualization server that generates Excalidraw diagrams. "
-        "IMPORTANT: Always prefer the `visualize_trace` tool to generate a SINGLE file "
-        "containing all iterations of the algorithm. Each tool generates a .excalidraw "
+        "A LeetCode algorithm visualization server that generates interactive HTML/SVG traces. "
+        "IMPORTANT: Always prefer the `visualize_trace` tool to generate a SINGLE HTML file "
+        "containing all iterations of the algorithm. Each tool generates a .html "
         "file in the output/ directory."
     ),
 )
@@ -47,9 +47,8 @@ mcp = FastMCP(
 def visualize_trace(
     title: str,
     steps: list[dict[str, Any]],
-    layout_direction: str = "vertical",
 ) -> str:
-    """Generate a SINGLE Excalidraw diagram containing ALL iterations of an algorithm.
+    """Generate a SINGLE interactive HTML player containing ALL iterations of an algorithm.
 
     ALWAYS USE THIS TOOL for complete LeetCode solutions!
 
@@ -60,18 +59,18 @@ def visualize_trace(
             - description (str): What happens in this step.
             - data_structures (list): Data structure states, each with:
                 - type: "array"|"hashmap"|"queue"|"stack"|"matrix"|"tree"|"heap"|
-                        "priority_queue"|"set"|"trie"|"graph"
+                        "priority_queue"|"set"|"trie"|"graph"|"linkedlist"
                 - data: The values
                 - pointers: {"l": 0, "r": 1} (optional)
                 - highlights: {"0": "current", "1": "found"} (optional)
                 - label: "s2" (optional label above the DS)
-        layout_direction: "vertical" (top-to-bottom) or "horizontal".
 
     Returns:
-        JSON string with filepath, element count, and step count.
+        JSON string with filepath and step count.
     """
     result = visualize_trace_diagram(
-        title=title, steps=steps, layout_direction=layout_direction
+        title=title,
+        steps=steps,
     )
     return json.dumps(result, indent=2)
 

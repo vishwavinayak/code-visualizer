@@ -1,16 +1,48 @@
-"""Tests for the MCP visualization tools — end-to-end diagram generation."""
+"""Tests for the MCP visualization tools — end-to-end HTML generation and colors."""
 
 import json
-import os
-import tempfile
 import shutil
+import tempfile
 from pathlib import Path
 
-from code_visualizer.tools.visualize_array import visualize_array_diagram
-from code_visualizer.tools.visualize_linkedlist import visualize_linkedlist_diagram
-from code_visualizer.tools.visualize_tree import visualize_tree_diagram
+from code_visualizer.primitives.colors import PALETTE, get_color, get_step_color
+from code_visualizer.tools.visualize_array import (
+    visualize_array_diagram,
+    visualize_hashmap_diagram,
+)
 from code_visualizer.tools.visualize_graph import visualize_graph_diagram
+from code_visualizer.tools.visualize_linkedlist import visualize_linkedlist_diagram
 from code_visualizer.tools.visualize_trace import visualize_trace_diagram
+from code_visualizer.tools.visualize_tree import visualize_tree_diagram
+
+
+def _assert_valid_html_output(result: dict, expected_title: str) -> str:
+    assert "filepath" in result
+    assert result["output_format"] == "html"
+    path = Path(result["filepath"])
+    assert path.exists()
+    assert path.suffix == ".html"
+    content = path.read_text(encoding="utf-8")
+    assert "<!DOCTYPE html>" in content
+    assert expected_title in content
+    assert "TRACE_DATA" in content
+    return content
+
+
+class TestColors:
+    def test_palette_has_expected_keys(self):
+        for key in ("default", "current", "highlighted", "visited", "found", "pointer_a"):
+            assert key in PALETTE
+            assert "fill" in PALETTE[key]
+            assert "stroke" in PALETTE[key]
+
+    def test_get_color_fallback(self):
+        assert get_color("nonexistent") == PALETTE["default"]
+
+    def test_step_colors_cycle(self):
+        c0 = get_step_color(0)
+        c8 = get_step_color(8)
+        assert c0 == c8
 
 
 class TestVisualizeArray:
@@ -26,36 +58,9 @@ class TestVisualizeArray:
             array=[2, 7, 11, 15],
             output_dir=self.output_dir,
         )
-        assert "filepath" in result
-        assert result["element_count"] > 0
-        assert Path(result["filepath"]).exists()
+        _assert_valid_html_output(result, "Test Array")
 
-        # Verify file is valid JSON
-        with open(result["filepath"]) as f:
-            doc = json.load(f)
-        assert doc["type"] == "excalidraw"
-        assert doc["version"] == 2
-        assert len(doc["elements"]) > 0
-
-    def test_array_with_highlights(self):
-        result = visualize_array_diagram(
-            title="Highlighted Array",
-            array=[1, 2, 3, 4, 5],
-            highlights={0: "visited", 2: "current", 4: "found"},
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-
-    def test_array_with_pointers(self):
-        result = visualize_array_diagram(
-            title="Two Pointer",
-            array=[1, 2, 3, 4, 5],
-            pointers={"left": 0, "right": 4},
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-
-    def test_array_with_step_number(self):
+    def test_array_with_highlights_and_pointers(self):
         result = visualize_array_diagram(
             title="Binary Search",
             array=[1, 3, 5, 7, 9],
@@ -65,8 +70,18 @@ class TestVisualizeArray:
             step_number=1,
             output_dir=self.output_dir,
         )
-        assert Path(result["filepath"]).exists()
+        content = _assert_valid_html_output(result, "Binary Search")
         assert "step_1" in result["filepath"]
+        assert "Check mid=5, target=7, go right" in content
+
+    def test_hashmap(self):
+        result = visualize_hashmap_diagram(
+            title="Freq Map",
+            hashmap={"a": 2, "b": 1},
+            highlights={"a": "found"},
+            output_dir=self.output_dir,
+        )
+        _assert_valid_html_output(result, "Freq Map")
 
 
 class TestVisualizeLinkedList:
@@ -76,34 +91,18 @@ class TestVisualizeLinkedList:
     def teardown_method(self):
         shutil.rmtree(self.output_dir, ignore_errors=True)
 
-    def test_basic_linkedlist(self):
+    def test_linkedlist_with_pointers_and_cycle(self):
         result = visualize_linkedlist_diagram(
-            title="Basic List",
-            nodes=[1, 2, 3, 4, 5],
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-        assert Path(result["filepath"]).exists()
-
-    def test_linkedlist_with_pointers(self):
-        result = visualize_linkedlist_diagram(
-            title="Floyd's Algorithm",
+            title="Floyd Cycle Detection",
             nodes=[1, 2, 3, 4, 5],
             pointers={"slow": 1, "fast": 3},
             highlights={1: "pointer_a", 3: "pointer_b"},
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-
-    def test_linkedlist_with_cycle(self):
-        result = visualize_linkedlist_diagram(
-            title="Cycle Detection",
-            nodes=[1, 2, 3, 4, 5],
             connections=[(4, 1)],
-            annotations=["Cycle detected: 5 → 2"],
+            annotations=["Cycle detected"],
             output_dir=self.output_dir,
         )
-        assert result["element_count"] > 0
+        content = _assert_valid_html_output(result, "Floyd Cycle Detection")
+        assert "Cycle detected" in content
 
 
 class TestVisualizeTree:
@@ -113,44 +112,23 @@ class TestVisualizeTree:
     def teardown_method(self):
         shutil.rmtree(self.output_dir, ignore_errors=True)
 
-    def test_basic_tree(self):
-        tree = {
-            "val": 4,
-            "left": {
-                "val": 2,
-                "left": {"val": 1, "left": None, "right": None},
-                "right": {"val": 3, "left": None, "right": None},
-            },
-            "right": {
-                "val": 6,
-                "left": {"val": 5, "left": None, "right": None},
-                "right": {"val": 7, "left": None, "right": None},
-            },
-        }
-        result = visualize_tree_diagram(
-            title="BST Inorder",
-            tree=tree,
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-        assert Path(result["filepath"]).exists()
-
     def test_tree_with_highlights(self):
         tree = {
-            "val": 1,
+            "val": 4,
             "left": {"val": 2, "left": None, "right": None},
-            "right": {"val": 3, "left": None, "right": None},
+            "right": {"val": 6, "left": None, "right": None},
         }
         result = visualize_tree_diagram(
-            title="Tree Traversal",
+            title="BST Traversal",
             tree=tree,
-            highlights={"1": "current", "2": "visited"},
-            current_node="1",
-            annotations=["Visiting root node 1"],
+            highlights={"4": "current", "2": "visited"},
+            current_node="4",
+            annotations=["Visiting root node 4"],
             step_number=1,
             output_dir=self.output_dir,
         )
-        assert result["element_count"] > 0
+        content = _assert_valid_html_output(result, "BST Traversal")
+        assert "Visiting root node 4" in content
 
 
 class TestVisualizeGraph:
@@ -160,23 +138,6 @@ class TestVisualizeGraph:
     def teardown_method(self):
         shutil.rmtree(self.output_dir, ignore_errors=True)
 
-    def test_basic_directed_graph(self):
-        result = visualize_graph_diagram(
-            title="BFS Graph",
-            nodes=["A", "B", "C", "D", "E"],
-            edges=[
-                {"from": "A", "to": "B"},
-                {"from": "A", "to": "C"},
-                {"from": "B", "to": "D"},
-                {"from": "C", "to": "D"},
-                {"from": "D", "to": "E"},
-            ],
-            directed=True,
-            output_dir=self.output_dir,
-        )
-        assert result["element_count"] > 0
-        assert Path(result["filepath"]).exists()
-
     def test_weighted_graph(self):
         result = visualize_graph_diagram(
             title="Dijkstra",
@@ -184,13 +145,12 @@ class TestVisualizeGraph:
             edges=[
                 {"from": "A", "to": "B", "weight": 4},
                 {"from": "A", "to": "C", "weight": 2},
-                {"from": "B", "to": "C", "weight": 1},
             ],
-            directed=False,
+            directed=True,
             highlights={"A": "current", "C": "visited"},
             output_dir=self.output_dir,
         )
-        assert result["element_count"] > 0
+        _assert_valid_html_output(result, "Dijkstra")
 
 
 class TestVisualizeTrace:
@@ -200,7 +160,7 @@ class TestVisualizeTrace:
     def teardown_method(self):
         shutil.rmtree(self.output_dir, ignore_errors=True)
 
-    def test_two_sum_trace(self):
+    def test_two_sum_trace_html(self):
         steps = [
             {
                 "step_number": 1,
@@ -230,59 +190,10 @@ class TestVisualizeTrace:
         ]
 
         result = visualize_trace_diagram(
-            title="Two Sum Complete Trace",
+            title="Two Sum HTML Trace",
             steps=steps,
             output_dir=self.output_dir,
         )
-        assert result["element_count"] > 0
         assert result["step_count"] == 2
-        assert Path(result["filepath"]).exists()
-
-        # Verify excalidraw format
-        with open(result["filepath"]) as f:
-            doc = json.load(f)
-        assert doc["type"] == "excalidraw"
-
-
-class TestExcalidrawFileFormat:
-    """Verify all generated files conform to the Excalidraw JSON schema."""
-
-    def setup_method(self):
-        self.output_dir = tempfile.mkdtemp()
-
-    def teardown_method(self):
-        shutil.rmtree(self.output_dir, ignore_errors=True)
-
-    def test_file_has_correct_structure(self):
-        result = visualize_array_diagram(
-            title="Format Check",
-            array=[1, 2, 3],
-            output_dir=self.output_dir,
-        )
-        with open(result["filepath"]) as f:
-            doc = json.load(f)
-
-        # Top-level structure
-        assert doc["type"] == "excalidraw"
-        assert doc["version"] == 2
-        assert isinstance(doc["elements"], list)
-        assert isinstance(doc["appState"], dict)
-        assert isinstance(doc["files"], dict)
-        assert doc["appState"]["viewBackgroundColor"] == "#1e1e1e"
-
-    def test_elements_have_required_fields(self):
-        result = visualize_array_diagram(
-            title="Fields Check",
-            array=[1, 2, 3],
-            highlights={1: "current"},
-            output_dir=self.output_dir,
-        )
-        with open(result["filepath"]) as f:
-            doc = json.load(f)
-
-        for elem in doc["elements"]:
-            assert "id" in elem
-            assert "type" in elem
-            assert "x" in elem
-            assert "y" in elem
-            assert elem["type"] in ("rectangle", "text", "arrow", "ellipse", "line", "diamond")
+        content = _assert_valid_html_output(result, "Two Sum HTML Trace")
+        assert "Found complement! Return [0, 1]" in content

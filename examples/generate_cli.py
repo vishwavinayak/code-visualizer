@@ -31,7 +31,7 @@ def parse_dict(s: str) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate Excalidraw diagrams from CLI")
+    parser = argparse.ArgumentParser(description="Generate interactive HTML algorithm visualizations from CLI")
     subparsers = parser.add_subparsers(dest="type", required=True)
 
     # Array
