@@ -1,0 +1,60 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "terminal",
+  "axes": "dark/mono/chromatic-green",
+  "hero": "none (app screen)",
+  "nav": "top bar, kept",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "side panel composer",
+  "fingerprint": "one green hue, mono throughout, step record as a -old +new diff",
+  "sections": [
+   "composer",
+   "empty",
+   "loading",
+   "step record",
+   "source",
+   "stage",
+   "transport",
+   "settings sheet"
+  ],
+  "signature": "step record as a diff",
+  "waived": [],
+  "prompt": "switch the visualizer to the Terminal theme, dark",
+  "date": "2026-12-05"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "console",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "hero": "none (app screen)",
+  "nav": "top bar, kept",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "side panel composer",
+  "fingerprint": "seamed panels, amber step reading, struck diffs",
+  "sections": [
+   "composer",
+   "empty",
+   "loading",
+   "step record",
+   "source",
+   "stage",
+   "transport",
+   "settings sheet"
+  ],
+  "signature": "step record with struck replaced values",
+  "waived": [],
+  "prompt": "redesign extension/src/visualizer and extension/src/sidepanel",
+  "date": "2026-12-05"
+ }
+]

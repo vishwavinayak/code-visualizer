@@ -29,3 +29,8 @@ htmlcov/
 uv.lock
 
 output/
+
+# Local tooling
+dist/
+node_modules/
+.claude/launch.json

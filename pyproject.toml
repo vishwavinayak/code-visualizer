@@ -1,12 +1,12 @@
 [project]
-name = "code-visualizer-mcp"
-version = "0.1.0"
-description = "MCP server that generates interactive HTML/SVG visualizations of LeetCode algorithm execution step-by-step"
+name = "code-visualizer"
+version = "0.2.0"
+description = "Interactive step-by-step visualizations of LeetCode algorithm execution: Chrome side panel, HTML export and CLI"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Vishwa Vinayak" }]
-keywords = ["mcp", "html", "svg", "leetcode", "algorithm", "visualization"]
+keywords = ["html", "svg", "leetcode", "algorithm", "visualization"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -14,12 +14,10 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Education",
 ]
-dependencies = [
-    "mcp[cli]>=1.0",
-]
+dependencies = []
 
 [project.scripts]
-code-visualizer = "code_visualizer.server:main"
+codeviz = "code_visualizer.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -28,16 +26,28 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/code_visualizer"]
 
-# The HTML exporter embeds the extension's renderer: ship it inside the package.
+# The HTML exporter embeds the extension's visualizer: ship it inside the package.
 [tool.hatch.build.targets.wheel.force-include]
-"extension/sidepanel/visualizer.js" = "code_visualizer/assets/visualizer.js"
-"extension/sidepanel/styles.css" = "code_visualizer/assets/styles.css"
+"extension/src/visualizer" = "code_visualizer/assets"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests/python"]
 pythonpath = ["src"]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "ruff>=0.8",
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# The exported page template holds long CSS and HTML lines.
+"src/code_visualizer/renderer.py" = ["E501"]

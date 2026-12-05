@@ -1,41 +1,39 @@
-"""A YouTube-friendly color palette system for algorithm visualization diagrams."""
+"""Semantic highlight states shared by every visualization.
 
-PALETTE = {
-    "default": {"fill": "#2d2d2d", "stroke": "#e0e0e0"},
-    "highlighted": {"fill": "#4fc3f7", "stroke": "#0288d1"},
-    "visited": {"fill": "#546e7a", "stroke": "#37474f"},
-    "current": {"fill": "#ff7043", "stroke": "#e64a19"},
-    "pointer_a": {"fill": "#66bb6a", "stroke": "#388e3c"},
-    "pointer_b": {"fill": "#ab47bc", "stroke": "#7b1fa2"},
-    "pointer_c": {"fill": "#ffca28", "stroke": "#ff8f00"},
-    "success": {"fill": "#4caf50", "stroke": "#2e7d32"},
-    "error": {"fill": "#ef5350", "stroke": "#c62828"},
-    "comparing": {"fill": "#ffa726", "stroke": "#ef6c00"},
-    "swapping": {"fill": "#ec407a", "stroke": "#c2185b"},
-    "found": {"fill": "#ffd54f", "stroke": "#ff8f00"},
+The browser renderer styles these states with CSS tokens (see
+``extension/src/visualizer/visualizer.css``); the hex values here document the
+Terminal theme colours of each state.
+"""
+
+from __future__ import annotations
+
+from typing import TypedDict
+
+
+class StateColor(TypedDict):
+    fill: str
+    stroke: str
+
+
+PALETTE: dict[str, StateColor] = {
+    "default": {"fill": "#040805", "stroke": "#334934"},
+    "current": {"fill": "#7ef473", "stroke": "#7ef473"},
+    "comparing": {"fill": "#101a12", "stroke": "#7ef473"},
+    "highlighted": {"fill": "#062409", "stroke": "#334934"},
+    "visited": {"fill": "#040805", "stroke": "#1d2a1f"},
+    "found": {"fill": "#062409", "stroke": "#7ef473"},
+    "success": {"fill": "#e1f1de", "stroke": "#e1f1de"},
+    "error": {"fill": "#040805", "stroke": "#769676"},
+    "swapping": {"fill": "#101a12", "stroke": "#7ef473"},
+    "pointer_a": {"fill": "#062409", "stroke": "#334934"},
+    "pointer_b": {"fill": "#062409", "stroke": "#334934"},
+    "pointer_c": {"fill": "#062409", "stroke": "#334934"},
 }
 
-BACKGROUND_DARK = "#1e1e1e"
-BACKGROUND_LIGHT = "#ffffff"
-
-# 8 distinct step colors for cycling
-_STEP_COLORS = [
-    {"fill": "#4fc3f7", "stroke": "#0288d1"},  # bright blue
-    {"fill": "#66bb6a", "stroke": "#388e3c"},  # green
-    {"fill": "#ab47bc", "stroke": "#7b1fa2"},  # purple
-    {"fill": "#ffca28", "stroke": "#ff8f00"},  # yellow
-    {"fill": "#ff7043", "stroke": "#e64a19"},  # orange
-    {"fill": "#ec407a", "stroke": "#c2185b"},  # pink
-    {"fill": "#26c6da", "stroke": "#0097a7"},  # cyan
-    {"fill": "#d4e157", "stroke": "#afb42b"},  # lime
-]
+#: Highlight state names accepted in a step's ``highlights`` mapping.
+STATES: tuple[str, ...] = tuple(name for name in PALETTE if name != "default")
 
 
-def get_step_color(step_index: int) -> dict:
-    """Returns a color from a cycling list of 8 distinct step colors."""
-    return _STEP_COLORS[step_index % len(_STEP_COLORS)]
-
-
-def get_color(name: str) -> dict:
-    """Looks up a color by name from PALETTE, returns default if not found."""
+def get_color(name: str) -> StateColor:
+    """Return the colors of a highlight state, or the default cell colors."""
     return PALETTE.get(name, PALETTE["default"])

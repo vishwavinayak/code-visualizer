@@ -3,107 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LeetCode Code Visualizer</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="Step through a LeetCode solution one line at a time and watch every pointer and data structure change." />
+  <title>Code Visualizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" />
+  <link rel="stylesheet" href="../visualizer/visualizer.css" />
+  <link rel="stylesheet" href="sidepanel.css" />
 </head>
-<body>
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <span>Code Visualizer</span>
-      </div>
-      <div class="topbar-actions">
-        <button id="demoBtn" class="ghost-btn" title="Load built-in Sliding Window Maximum demo">Demo</button>
-        <button id="settingsToggle" class="ghost-btn" title="LLM Provider Settings">⚙ Settings</button>
-      </div>
-    </header>
+<body class="sp">
+  <header class="sp-header">
+    <span class="wordmark">Code Visualizer</span>
+    <span id="previewBadge" class="chip chip-cool" hidden>preview</span>
+    <div class="sp-header-actions">
+      <button id="settingsBtn" class="icon-btn" type="button" title="Model provider settings" aria-label="Model provider settings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+      </button>
+    </div>
+  </header>
 
-    <!-- LLM Settings Drawer -->
-    <section id="settingsPanel" class="card hidden">
-      <div class="card-title">LLM Provider Settings</div>
-
-      <div class="field">
-        <label for="providerSelect">Provider</label>
-        <select id="providerSelect">
-          <option value="gemini">Google Gemini API</option>
-          <option value="ollama">Ollama (Local)</option>
-          <option value="openai">OpenAI / Compatible API</option>
-        </select>
+  <main class="sp-main">
+    <!-- Composer -->
+    <section id="composer" class="panel composer" aria-labelledby="composerTitle">
+      <div class="panel-head">
+        <h2 id="composerTitle" class="panel-title">Trace a solution</h2>
+        <button id="providerChip" class="provider-chip" type="button">
+          <span id="providerName">Gemini</span>
+          <span id="providerModel" class="provider-model"></span>
+        </button>
       </div>
+
+      <div class="panel-body">
+        <button id="grabBtn" class="btn btn-secondary btn-block" type="button">Grab from the LeetCode tab</button>
+
+        <div class="field">
+          <label for="problemInput">Problem</label>
+          <input id="problemInput" type="text" placeholder="1. Two Sum" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="testInput">Test input</label>
+          <input id="testInput" class="mono" type="text" placeholder="nums = [2,7,11,15], target = 9" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div id="codeField" class="field code-field">
+          <div class="field-head">
+            <label for="codeInput">Solution</label>
+            <span id="codeMeta" class="field-meta"></span>
+            <button id="expandCodeBtn" class="link-btn" type="button">Expand</button>
+          </div>
+          <textarea id="codeInput" class="mono" rows="5" spellcheck="false" placeholder="Paste your solution"></textarea>
+        </div>
+
+        <div id="statusMsg" class="alert" role="status" hidden>
+          <span id="statusText"></span>
+          <button id="statusClose" class="link-btn" type="button">Dismiss</button>
+        </div>
+
+        <button id="visualizeBtn" class="btn btn-primary btn-block" type="button" title="Ctrl or Cmd + Enter">Trace this solution</button>
+        <p class="composer-foot">No API key yet? <button id="demoLink" class="link-btn" type="button">Play the demo trace</button></p>
+      </div>
+    </section>
+
+    <!-- Summary bar while a trace is open -->
+    <section id="composerSummary" class="panel summary" hidden>
+      <div class="summary-text">
+        <h2 id="summaryTitle" class="summary-title"></h2>
+        <p id="summaryMeta" class="summary-meta"></p>
+      </div>
+      <button id="editBtn" class="btn btn-secondary btn-sm" type="button">New trace</button>
+    </section>
+
+    <!-- Empty state -->
+    <section id="emptyState" class="panel empty">
+      <h2 class="panel-title">No trace yet</h2>
+      <p>Grab a problem from the LeetCode tab, then trace it to step through every pointer and structure.</p>
+      <button id="demoBtn" class="btn btn-secondary btn-sm" type="button">Play the demo trace</button>
+    </section>
+
+    <!-- Loading -->
+    <section id="loadingState" class="panel loading" hidden aria-live="polite">
+      <div class="loading-head">
+        <p class="loading-title">Tracing with <span id="loadingProvider"></span></p>
+        <span id="loadingTime" class="loading-time">0s</span>
+        <button id="cancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+      </div>
+      <div class="progress" aria-hidden="true"><span></span></div>
+      <div class="skeleton" aria-hidden="true">
+        <div class="sk sk-line w80"></div>
+        <div class="sk sk-line w55"></div>
+        <div class="sk-row"><div class="sk sk-cell"></div><div class="sk sk-cell"></div><div class="sk sk-cell"></div><div class="sk sk-cell"></div><div class="sk sk-cell"></div></div>
+      </div>
+    </section>
+
+    <!-- Player (built by visualizer/player.js) -->
+    <div id="player" hidden></div>
+  </main>
+
+  <!-- Settings sheet -->
+  <div id="settingsSheet" class="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="sheet-head">
+        <h2 id="settingsTitle" class="panel-title">Model provider</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="sheet-sub">Which model traces your code. Keys stay in this browser.</p>
+
+      <div id="providerSeg" class="segmented" role="radiogroup" aria-label="Provider">
+        <button type="button" role="radio" data-provider="gemini">Gemini</button>
+        <button type="button" role="radio" data-provider="ollama">Ollama</button>
+        <button type="button" role="radio" data-provider="openai">OpenAI API</button>
+      </div>
+      <p id="providerHint" class="hint"></p>
 
       <div class="field">
         <label for="modelInput">Model</label>
-        <input id="modelInput" type="text" placeholder="gemini-2.5-flash" />
+        <input id="modelInput" class="mono" type="text" autocomplete="off" spellcheck="false" />
       </div>
-
       <div class="field" id="apiKeyField">
-        <label for="apiKeyInput">API Key</label>
-        <input id="apiKeyInput" type="password" placeholder="Paste your API key..." autocomplete="off" />
+        <label for="apiKeyInput">API key</label>
+        <div class="input-group">
+          <input id="apiKeyInput" class="mono" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false" />
+          <button id="toggleKeyBtn" class="link-btn" type="button">Show</button>
+        </div>
       </div>
-
-      <div class="field hidden" id="baseUrlField">
+      <div class="field" id="baseUrlField" hidden>
         <label for="baseUrlInput">Base URL</label>
-        <input id="baseUrlInput" type="text" placeholder="http://localhost:11434" />
+        <input id="baseUrlInput" class="mono" type="text" autocomplete="off" spellcheck="false" />
       </div>
 
-      <p id="providerHint" class="hint-text"></p>
-    </section>
-
-    <!-- Problem & Code Input -->
-    <section class="card">
-      <div class="row-between">
-        <button id="grabBtn" class="secondary-btn">⟳ Grab from LeetCode</button>
-        <button id="toggleCodeBtn" class="ghost-btn">Show Code</button>
+      <div class="sheet-foot">
+        <span id="savedNote" class="saved-note" role="status">Saved</span>
+        <button class="btn btn-primary" type="button" data-close>Done</button>
       </div>
-
-      <div class="field-row">
-        <div class="field" style="flex: 1.3;">
-          <label for="problemInput">Problem</label>
-          <input id="problemInput" type="text" placeholder="e.g. Two Sum" />
-        </div>
-        <div class="field" style="flex: 1;">
-          <label for="testInput">Test Input</label>
-          <input id="testInput" type="text" placeholder="nums = [2,7,11,15], target = 9" />
-        </div>
-      </div>
-
-      <div id="codeDrawer" class="field hidden">
-        <label for="codeInput">Solution Code</label>
-        <textarea id="codeInput" rows="7" placeholder="Paste or grab your LeetCode solution..."></textarea>
-      </div>
-
-      <button id="visualizeBtn" class="primary-btn full-width">✨ Visualize Execution</button>
-      <div id="statusMsg" class="status-msg hidden"></div>
-    </section>
-
-    <!-- Player Section -->
-    <section id="playerSection" class="player hidden">
-      <div class="player-header">
-        <h2 id="traceTitle">Algorithm Trace</h2>
-        <span class="step-badge" id="stepBadge">Step 1 / 1</span>
-      </div>
-
-      <div class="controls">
-        <button id="prevBtn" title="Previous (Left Arrow)">←</button>
-        <button id="playBtn" class="primary-btn" title="Play / Pause (Space)">▶ Play</button>
-        <button id="nextBtn" title="Next (Right Arrow)">→</button>
-        <input id="scrubber" type="range" min="0" max="0" value="0" />
-        <select id="speedSelect" title="Playback Speed">
-          <option value="1600">0.5x</option>
-          <option value="950" selected>1x</option>
-          <option value="450">2x</option>
-        </select>
-      </div>
-
-      <div id="stepPills" class="step-pills"></div>
-      <div id="codePanel" class="code-panel hidden"></div>
-      <div id="descBox" class="description-box"></div>
-      <main id="stage" class="stage"></main>
-      <div id="legend" class="legend"></div>
-    </section>
+    </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

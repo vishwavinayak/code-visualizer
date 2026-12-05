@@ -1,27 +1,21 @@
-// Shared step-by-step algorithm trace renderer and player.
+// Pure trace normalization, diffing and HTML rendering of data structures.
 //
-// Single source of truth for rendering. It is used by the Chrome side panel AND
-// embedded verbatim into standalone HTML exports by
-// src/code_visualizer/html_renderer.py, so it must stay dependency-free, must not
-// touch `document` at module load, and must never contain a closing script tag.
+// Shared by the Chrome side panel and the standalone HTML export
+// (src/code_visualizer/renderer.py concatenates the visualizer modules into one
+// inline script). Rules for every file in this folder:
+//   - no dependencies, no `document` access at module load;
+//   - imports on a single line each, and no closing script tag anywhere;
+//   - top-level names must be unique across the folder.
+// Colors live in visualizer.css: markup only carries state classes (`st st-found`),
+// and a diff vocabulary: `.changed` (written this step) and struck `.was` values.
 
-export const PALETTE = {
-  default: { fill: "#2d2d2d", stroke: "#e0e0e0" },
-  highlighted: { fill: "#4fc3f7", stroke: "#0288d1" },
-  visited: { fill: "#546e7a", stroke: "#37474f" },
-  current: { fill: "#ff7043", stroke: "#e64a19" },
-  pointer_a: { fill: "#66bb6a", stroke: "#388e3c" },
-  pointer_b: { fill: "#ab47bc", stroke: "#7b1fa2" },
-  pointer_c: { fill: "#ffca28", stroke: "#ff8f00" },
-  success: { fill: "#4caf50", stroke: "#2e7d32" },
-  error: { fill: "#ef5350", stroke: "#c62828" },
-  comparing: { fill: "#ffa726", stroke: "#ef6c00" },
-  swapping: { fill: "#ec407a", stroke: "#c2185b" },
-  found: { fill: "#ffd54f", stroke: "#ff8f00" },
-};
-
-const STEP_COLORS = ["#4fc3f7", "#66bb6a", "#ab47bc", "#ffca28", "#ff7043", "#ec407a", "#26c6da", "#d4e157"];
-const POINTER_COLOR_ORDER = ["pointer_a", "pointer_b", "pointer_c", "highlighted", "swapping", "current"];
+/** Highlight states a trace may use, in legend order. */
+export const STATES = [
+  "current", "comparing", "highlighted", "visited", "found", "success",
+  "error", "swapping", "pointer_a", "pointer_b", "pointer_c",
+];
+const STATE_SET = new Set(STATES);
+const POINTER_HUES = 6;
 
 const KNOWN_TYPES = new Set([
   "array", "queue", "stack", "hashmap", "set", "matrix",
@@ -41,11 +35,16 @@ const TYPE_ALIASES = {
   pq: "priority_queue", priorityqueue: "priority_queue",
 };
 
+const TYPE_NAMES = {
+  array: "array", queue: "queue", stack: "stack", hashmap: "hash map", set: "set", matrix: "matrix",
+  linkedlist: "linked list", tree: "binary tree", heap: "heap", priority_queue: "priority queue", graph: "graph",
+};
+
 // ---------------------------------------------------------------------------
 // Formatting helpers
 // ---------------------------------------------------------------------------
 
-function fmt(v) {
+export function fmt(v) {
   if (v === null) return "null";
   if (v === undefined) return "";
   if (typeof v === "object") {
@@ -54,7 +53,7 @@ function fmt(v) {
   return String(v);
 }
 
-function esc(v) {
+export function esc(v) {
   return fmt(v)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -71,23 +70,14 @@ function isObj(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
-function getColor(name) {
-  return PALETTE[name] || PALETTE.default;
+/** " st st-found" for a known state, "" otherwise. */
+function stClass(state) {
+  return state && STATE_SET.has(state) ? ` st st-${state}` : "";
 }
 
-function textColorForFill(hex) {
-  const c = String(hex || "").replace("#", "");
-  if (c.length !== 6) return "#e6e6eb";
-  const r = parseInt(c.slice(0, 2), 16);
-  const g = parseInt(c.slice(2, 4), 16);
-  const b = parseInt(c.slice(4, 6), 16);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? "#121215" : "#f5f5f7";
-}
-
-function cellStyle(colorName) {
-  const c = getColor(colorName);
-  const cls = colorName && PALETTE[colorName] && colorName !== "default" ? "highlighted" : "";
-  return { cls, style: `background:${c.fill};border-color:${c.stroke};color:${textColorForFill(c.fill)};` };
+function short(text, max = 10) {
+  const s = fmt(text);
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
 function empty(text) {
@@ -96,23 +86,20 @@ function empty(text) {
 
 // Pointer colors are assigned per pointer *name* in order of first appearance
 // across the whole trace, so `l` and `r` keep their colors on every step.
-let pointerColors = new Map();
+let pointerHues = new Map();
 
 export function resetPointerColors(names = []) {
-  pointerColors = new Map();
-  names.forEach(pointerColor);
+  pointerHues = new Map();
+  names.forEach(pointerHue);
 }
 
-function pointerColor(name) {
-  if (!pointerColors.has(name)) {
-    pointerColors.set(name, getColor(POINTER_COLOR_ORDER[pointerColors.size % POINTER_COLOR_ORDER.length]));
-  }
-  return pointerColors.get(name);
+function pointerHue(name) {
+  if (!pointerHues.has(name)) pointerHues.set(name, pointerHues.size % POINTER_HUES);
+  return pointerHues.get(name);
 }
 
 function ptrTag(name, arrow = "↑") {
-  const c = pointerColor(name);
-  return `<span class="ptr-tag" style="color:${c.fill};border-color:${c.stroke}">${arrow} ${esc(name)}</span>`;
+  return `<span class="ptr" data-ptr="${pointerHue(name)}"><span class="ptr-arrow" aria-hidden="true">${arrow}</span>${esc(name)}</span>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,7 +116,7 @@ function normHighlights(h) {
     h.forEach((k) => { out[normKey(k)] = "highlighted"; });
   } else if (isObj(h)) {
     Object.entries(h).forEach(([k, v]) => {
-      out[normKey(k)] = typeof v === "string" && PALETTE[v] ? v : "highlighted";
+      out[normKey(k)] = typeof v === "string" && STATE_SET.has(v) ? v : "highlighted";
     });
   }
   return out;
@@ -205,6 +192,7 @@ export function normalizeTrace(raw) {
   return {
     title: fmt(raw.title || "Algorithm Trace"),
     code: typeof raw.code === "string" ? raw.code : undefined,
+    language: typeof raw.language === "string" ? raw.language : undefined,
     steps,
   };
 }
@@ -347,7 +335,8 @@ function multisetDiff(prev, cur) {
 export function diffDs(prev, cur) {
   const changed = new Set();
   const removed = [];
-  if (!prev || !cur || prev.type !== cur.type) return { changed, removed };
+  const before = {}; // hashmap only: key -> value it had before this step
+  if (!prev || !cur || prev.type !== cur.type) return { changed, removed, before };
 
   switch (cur.type) {
     case "queue":
@@ -370,9 +359,12 @@ export function diffDs(prev, cur) {
     case "hashmap": {
       const a = isObj(prev.data) ? prev.data : {}, b = isObj(cur.data) ? cur.data : {};
       Object.entries(b).forEach(([k, v]) => {
-        if (!Object.prototype.hasOwnProperty.call(a, k) || !same(a[k], v)) changed.add(k);
+        if (!Object.prototype.hasOwnProperty.call(a, k)) changed.add(k);
+        else if (!same(a[k], v)) { changed.add(k); before[k] = a[k]; }
       });
-      Object.keys(a).forEach((k) => { if (!Object.prototype.hasOwnProperty.call(b, k)) removed.push(k); });
+      Object.keys(a).forEach((k) => {
+        if (!Object.prototype.hasOwnProperty.call(b, k)) { removed.push(k); before[k] = a[k]; }
+      });
       break;
     }
     case "matrix": {
@@ -393,7 +385,7 @@ export function diffDs(prev, cur) {
     default:
       break;
   }
-  return { changed, removed };
+  return { changed, removed, before };
 }
 
 function diffVariables(prev, cur) {
@@ -421,13 +413,18 @@ function groupPointers(pointers, len) {
   return { at, off };
 }
 
-function cellCol({ val, hName, changed, idxLabel, ptrs = [], extraStyle = "", badge = "" }) {
-  const st = cellStyle(hName);
+function cell(val, state, changed, extra = "") {
+  const text = fmt(val);
+  const long = text.length > 12;
+  return `<div class="cell${stClass(state)}${changed ? " changed" : ""}${extra}"${long ? ` title="${esc(text)}"` : ""}>${esc(long ? short(text, 12) : text)}</div>`;
+}
+
+function cellCol({ val, state, changed, idxLabel, ptrs = [], badge = "", extra = "" }) {
   return `
     <div class="cell-col">
-      <div class="cell ${st.cls} ${changed ? "changed" : ""}" style="${st.style}${extraStyle}">${esc(val)}</div>
+      ${cell(val, state, changed, extra)}
       ${idxLabel !== undefined ? `<div class="cell-idx">${esc(idxLabel)}</div>` : ""}
-      ${badge ? `<span class="badge-muted">${badge}</span>` : ""}
+      ${badge ? `<span class="cell-badge">${badge}</span>` : ""}
       ${ptrs.length ? `<div class="ptr-stack">${ptrs.map((p) => ptrTag(p)).join("")}</div>` : ""}
     </div>`;
 }
@@ -441,9 +438,9 @@ function ghostCol(p) {
     </div>`;
 }
 
-function removedRow(removed, verb = "removed") {
+function removedRow(removed, verb = "Removed") {
   if (!removed?.length) return "";
-  return `<div class="removed-row">${verb}: ${removed.map((v) => `<span class="removed-tag">${esc(v)}</span>`).join("")}</div>`;
+  return `<p class="removed-row"><span class="removed-verb">${verb}</span>${removed.map((v) => `<s class="removed-tag">${esc(v)}</s>`).join("")}</p>`;
 }
 
 function renderArray(ds, ch) {
@@ -451,59 +448,57 @@ function renderArray(ds, ch) {
   const { at, off } = groupPointers(ds.pointers, values.length);
   if (!values.length && !off.length) return empty("[ ]");
   const cols = values.map((val, i) => cellCol({
-    val, hName: ds.highlights[i], changed: ch.changed.has(String(i)), idxLabel: i, ptrs: at[i],
+    val, state: ds.highlights[i], changed: ch.changed.has(String(i)), idxLabel: i, ptrs: at[i],
   }));
   const before = off.filter((p) => p.idx < 0).sort((a, b) => a.idx - b.idx).map(ghostCol);
   const after = off.filter((p) => p.idx >= 0).sort((a, b) => a.idx - b.idx).map(ghostCol);
-  return `<div class="array-wrap">${before.join("")}${cols.join("")}${after.join("")}</div>`;
+  return `<div class="row-wrap">${before.join("")}${cols.join("")}${after.join("")}</div>`;
 }
 
 function renderQueue(ds, ch) {
   const values = ds.data;
-  if (!values.length) return empty("(empty)") + removedRow(ch.removed, "dequeued");
+  if (!values.length) return empty("empty") + removedRow(ch.removed, "Dequeued");
   const cols = values.map((val, i) => {
-    const badge = values.length === 1 ? "FRONT·REAR" : i === 0 ? "FRONT" : i === values.length - 1 ? "REAR" : "";
-    return cellCol({ val, hName: ds.highlights[i], changed: ch.changed.has(String(i)), badge });
+    const badge = values.length === 1 ? "front, rear" : i === 0 ? "front" : i === values.length - 1 ? "rear" : "";
+    return cellCol({ val, state: ds.highlights[i], changed: ch.changed.has(String(i)), badge });
   });
-  return `<div class="array-wrap">${cols.join("")}</div>${removedRow(ch.removed)}`;
+  return `<div class="queue-track">${cols.join("")}</div>${removedRow(ch.removed, "Dequeued")}`;
 }
 
 function renderStack(ds, ch) {
   const values = ds.data;
-  if (!values.length) return empty("(empty)") + removedRow(ch.removed, "popped");
-  const rows = values.map((val, i) => {
-    const st = cellStyle(ds.highlights[i]);
-    return `
+  if (!values.length) return empty("empty") + removedRow(ch.removed, "Popped");
+  const rows = values.map((val, i) => `
       <div class="stack-row">
-        <div class="cell ${st.cls} ${ch.changed.has(String(i)) ? "changed" : ""}" style="${st.style}">${esc(val)}</div>
-        ${i === values.length - 1 ? `<span class="badge-muted">← TOP</span>` : ""}
-      </div>`;
-  });
-  return `<div class="stack-wrap">${rows.join("")}</div>${removedRow(ch.removed, "popped")}`;
+        ${cell(val, ds.highlights[i], ch.changed.has(String(i)), " stack-cell")}
+        ${i === values.length - 1 ? `<span class="cell-badge">top</span>` : ""}
+      </div>`);
+  return `<div class="stack-bucket">${rows.join("")}</div>${removedRow(ch.removed, "Popped")}`;
 }
 
 function renderHashMap(ds, ch) {
   const entries = Object.entries(ds.data);
-  if (!entries.length) return empty("{ }") + removedRow(ch.removed, "deleted");
-  const cards = entries.map(([k, v]) => {
-    const c = getColor(ds.highlights[normKey(k)]);
-    return `
-      <div class="kv-card ${ch.changed.has(k) ? "changed" : ""}" style="background:${c.fill};border-color:${c.stroke};color:${textColorForFill(c.fill)};">
-        <span class="kv-key">${esc(k)}</span>
-        <span class="kv-val">${esc(v)}</span>
-      </div>`;
-  });
-  return `<div class="hashmap-grid">${cards.join("")}</div>${removedRow(ch.removed, "deleted")}`;
+  if (!entries.length && !ch.removed.length) return empty("{ }");
+  const has = (k) => Object.prototype.hasOwnProperty.call(ch.before, k);
+  const rows = entries.map(([k, v]) => `
+      <tr class="kv${stClass(ds.highlights[normKey(k)])}${ch.changed.has(k) ? " changed" : ""}">
+        <th scope="row" class="kv-key">${esc(k)}</th>
+        <td class="kv-val">${has(k) ? `<s class="was">${esc(ch.before[k])}</s>` : ""}<span class="now">${esc(v)}</span></td>
+      </tr>`);
+  const gone = ch.removed.map((k) => `
+      <tr class="kv kv-removed">
+        <th scope="row" class="kv-key"><s>${esc(k)}</s></th>
+        <td class="kv-val"><s class="was">${esc(ch.before[k])}</s>deleted</td>
+      </tr>`);
+  return `<table class="kv-table"><thead><tr><th scope="col">Key</th><th scope="col">Value</th></tr></thead><tbody>${rows.join("")}${gone.join("")}</tbody></table>`;
 }
 
 function renderSet(ds, ch) {
   const values = ds.data;
   if (!values.length) return empty("{ }") + removedRow(ch.removed);
-  const pills = values.map((val, i) => {
-    const st = cellStyle(ds.highlights[i] || ds.highlights[normKey(fmt(val))]);
-    return `<div class="cell ${st.cls} ${ch.changed.has(String(i)) ? "changed" : ""}" style="${st.style}border-radius:999px;">${esc(val)}</div>`;
-  });
-  return `<div class="array-wrap">${pills.join("")}</div>${removedRow(ch.removed)}`;
+  const pills = values.map((val, i) =>
+    cell(val, ds.highlights[i] || ds.highlights[normKey(fmt(val))], ch.changed.has(String(i)), " pill-cell"));
+  return `<div class="row-wrap">${pills.join("")}</div>${removedRow(ch.removed)}`;
 }
 
 function matrixPointerMap(pointers) {
@@ -521,18 +516,18 @@ function matrixPointerMap(pointers) {
 
 function renderMatrix(ds, ch) {
   const grid = ds.data;
-  if (!grid.length) return empty("(empty matrix)");
+  if (!grid.length) return empty("empty matrix");
   const cols = Math.max(...grid.map((row) => row.length));
   const ptrs = matrixPointerMap(ds.pointers);
   const header = `<tr><th></th>${Array.from({ length: cols }, (_, c) => `<th>${c}</th>`).join("")}</tr>`;
   const rows = grid.map((row, r) => `<tr><th>${r}</th>${row.map((val, c) => {
     const key = `${r},${c}`;
-    const st = cellStyle(ds.highlights[key] || ds.highlights[String(r)]);
+    const state = ds.highlights[key] || ds.highlights[String(r)];
     const names = ptrs[key];
-    const tag = names ? `<sup class="mx-ptr" style="color:${pointerColor(names[0]).fill}">${esc(names.join(","))}</sup>` : "";
-    return `<td class="${ch.changed.has(key) ? "changed" : ""}" style="${st.style}">${esc(val)}${tag}</td>`;
+    const tag = names ? `<sup class="mx-ptr">${esc(names.join(","))}</sup>` : "";
+    return `<td class="mx-cell${stClass(state)}${ch.changed.has(key) ? " changed" : ""}">${esc(short(val, 8))}${tag}</td>`;
   }).join("")}</tr>`).join("");
-  return `<div class="matrix-scroll"><table class="matrix-table">${header}${rows}</table></div>`;
+  return `<div class="matrix-scroll"><table class="matrix">${header}${rows}</table></div>`;
 }
 
 function renderLinkedList(ds, ch) {
@@ -547,43 +542,43 @@ function renderLinkedList(ds, ch) {
   const others = connections.filter((c) => c !== tailLink);
 
   const parts = nodes.map((val, i) => {
-    let arrow = `<div class="ll-arrow">→</div>`;
+    let link = `<svg class="ll-link" viewBox="0 0 24 36" width="24" height="36" aria-hidden="true"><path d="M0 18h21M17 14.5 21.5 18 17 21.5" /></svg>`;
     if (i === last) {
-      arrow = tailLink
-        ? `<div class="ll-arrow ll-cycle" title="tail.next points back to node #${tailLink[1]}">→ #${tailLink[1]} ↺</div>`
-        : `<div class="ll-arrow">→ null</div>`;
+      link += tailLink
+        ? `<div class="ll-end ll-cycle" title="tail.next points back to node #${tailLink[1]}">↺ #${tailLink[1]}</div>`
+        : `<div class="ll-end ll-null">null</div>`;
     }
     return cellCol({
-      val, hName: ds.highlights[i], changed: ch.changed.has(String(i)), idxLabel: `#${i}`,
-      ptrs: at[i], extraStyle: "border-radius:12px;",
-    }) + arrow;
+      val, state: ds.highlights[i], changed: ch.changed.has(String(i)), idxLabel: `#${i}`,
+      ptrs: at[i], extra: " node-cell",
+    }) + link;
   });
   const nullPtrs = off.length
-    ? `<div class="removed-row">at null: ${off.map((p) => ptrTag(p.name, "•")).join(" ")}</div>`
+    ? `<div class="removed-row"><span class="removed-verb">At null</span>${off.map((p) => ptrTag(p.name, "•")).join("")}</div>`
     : "";
   const extra = others.length
-    ? `<div class="removed-row">links: ${others.map(([a, b]) => `<span class="badge-muted">#${a} → #${b}</span>`).join(" ")}</div>`
+    ? `<div class="removed-row"><span class="removed-verb">Links</span>${others.map(([a, b]) => `<span class="cell-badge">#${a} → #${b}</span>`).join("")}</div>`
     : "";
-  return `<div class="linkedlist-wrap">${parts.join("")}</div>${nullPtrs}${extra}`;
+  return `<div class="ll-track">${parts.join("")}</div>${nullPtrs}${extra}`;
 }
 
 let svgUid = 0;
 
-function nodeCircle(x, y, r, label, hName, changed, extraLabel = "") {
-  const c = getColor(hName);
+function svgNode(x, y, r, label, state, changed, extraLabel = "") {
   const text = fmt(label);
-  const size = text.length > 4 ? 10 : text.length > 2 ? 12 : 14;
+  const size = text.length > 4 ? 10 : text.length > 2 ? 12 : 13.5;
   return `
-    ${changed ? `<circle cx="${x}" cy="${y}" r="${r + 5}" class="svg-changed" />` : ""}
-    <circle cx="${x}" cy="${y}" r="${r}" fill="${c.fill}" stroke="${c.stroke}" stroke-width="${hName ? 3 : 2}" />
-    <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${textColorForFill(c.fill)}"
-      font-family="var(--font-mono)" font-size="${size}" font-weight="700">${esc(text.length > 7 ? text.slice(0, 6) + "…" : text)}</text>
+    <g class="node${stClass(state)}${changed ? " changed" : ""}">
+      ${changed ? `<circle cx="${x}" cy="${y}" r="${r + 5}" class="node-ring" />` : ""}
+      <circle cx="${x}" cy="${y}" r="${r}" class="node-dot" />
+      <text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" class="node-text" font-size="${size}">${esc(text.length > 7 ? text.slice(0, 6) + "…" : text)}</text>
+    </g>
     ${extraLabel}`;
 }
 
 function renderTree(root, highlights, pointers, currentNode, changed) {
-  if (!root) return empty("(empty tree)");
-  const SX = 46, SY = 64, R = 18, PAD = 28;
+  if (!root) return empty("empty tree");
+  const SX = 46, SY = 62, R = 17, PAD = 26;
   const nodes = [];
   const edges = [];
   let col = 0;
@@ -613,36 +608,35 @@ function renderTree(root, highlights, pointers, currentNode, changed) {
   const height = Math.max(...nodes.map((n) => n.y)) + PAD + (hasPtrs ? 18 : 0);
 
   const edgeSvg = edges.map(([a, b]) =>
-    `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#666675" stroke-width="2" />`).join("");
+    `<path class="edge" d="M${a.x} ${a.y + R} C ${a.x} ${(a.y + b.y) / 2}, ${b.x} ${(a.y + b.y) / 2}, ${b.x} ${b.y - R}" />`).join("");
   const nodeSvg = nodes.map((n) => {
     const names = ptr[n.key];
     const label = names
-      ? `<text x="${n.x}" y="${n.y + R + 13}" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="700"
-           fill="${pointerColor(names[0]).fill}">${esc(names.join(","))}</text>`
+      ? `<text x="${n.x}" y="${n.y + R + 13}" text-anchor="middle" class="node-ptr">${esc(names.join(","))}</text>`
       : "";
-    return nodeCircle(n.x, n.y, R, n.val, hl[n.key]?.[0], changed.has(n.key), label);
+    return svgNode(n.x, n.y, R, n.val, hl[n.key]?.[0], changed.has(n.key), label);
   }).join("");
 
-  return `<div class="svg-container"><svg viewBox="0 0 ${width} ${height}" style="width:100%;max-width:${width}px;height:auto">${edgeSvg}${nodeSvg}</svg></div>`;
+  return `<div class="svg-wrap"><svg class="viz-svg tree-diagram" role="img" aria-label="Binary tree with ${nodes.length} nodes" viewBox="0 0 ${width} ${height}" style="max-width:${width}px">${edgeSvg}${nodeSvg}</svg></div>`;
 }
 
 function renderHeap(ds, ch) {
   const values = ds.data;
-  if (!values.length) return empty("(empty heap)");
+  if (!values.length) return empty("empty heap");
   // A heap is a complete binary tree: level-order build keys every node by its array index,
   // so duplicate values never collide.
   const tree = renderTree(buildTree(values), ds.highlights, {}, null, ch.changed);
-  return `${tree}<div style="margin-top:8px">${renderArray({ ...ds, pointers: {} }, ch)}</div>`;
+  return `${tree}<div class="heap-array">${renderArray({ ...ds, pointers: {} }, ch)}</div>`;
 }
 
 function renderGraph(ds) {
   const { nodes, edges, directed } = buildGraph(ds);
-  if (!nodes.length) return empty("(empty graph)");
+  if (!nodes.length) return empty("empty graph");
 
   const uid = ++svgUid;
-  const NR = 18;
-  const R = nodes.length === 1 ? 0 : Math.min(220, Math.max(80, nodes.length * 15));
-  const size = 2 * (R + NR + 18);
+  const NR = 17;
+  const R = nodes.length === 1 ? 0 : Math.min(200, Math.max(74, nodes.length * 14));
+  const size = 2 * (R + NR + 16);
   const cx = size / 2, cy = size / 2;
   const pos = {};
   nodes.forEach((label, i) => {
@@ -663,32 +657,31 @@ function renderGraph(ds) {
     const dx = p2.x - p1.x, dy = p2.y - p1.y;
     const len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len;
+    const gap = NR + (directed ? 3 : 0);
     const x1 = p1.x + ux * NR, y1 = p1.y + uy * NR;
-    const x2 = p2.x - ux * (NR + (directed ? 2 : 0)), y2 = p2.y - uy * (NR + (directed ? 2 : 0));
+    const x2 = p2.x - ux * gap, y2 = p2.y - uy * gap;
     const hot = hlEdges.has(`${e.from}\u0000${e.to}`);
-    const stroke = hot ? PALETTE.found.fill : "#666675";
     const marker = directed ? `marker-end="url(#arrow-${uid}${hot ? "-hot" : ""})"` : "";
     const weight = e.weight !== undefined && e.weight !== null
       ? `<text x="${(x1 + x2) / 2 - uy * 10}" y="${(y1 + y2) / 2 + ux * 10}" text-anchor="middle" dominant-baseline="central"
-           font-size="11" font-family="var(--font-mono)" fill="${hot ? PALETTE.found.fill : "#b0b0be"}"
-           stroke="var(--surface)" stroke-width="4" paint-order="stroke">${esc(e.weight)}</text>`
+           class="edge-w${hot ? " hot" : ""}">${esc(e.weight)}</text>`
       : "";
-    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${hot ? 3.5 : 2}" ${marker} />${weight}`;
+    return `<line class="edge${hot ? " hot" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${marker} />${weight}`;
   }).join("");
 
-  const nodeSvg = nodes.map((label) => nodeCircle(pos[label].x, pos[label].y, NR, label, ds.highlights[normKey(label)], false)).join("");
+  const nodeSvg = nodes.map((label) => svgNode(pos[label].x, pos[label].y, NR, label, ds.highlights[normKey(label)], false)).join("");
   const markers = directed
     ? `<defs>
-        <marker id="arrow-${uid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#8a8a9c" />
+        <marker id="arrow-${uid}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrowhead" d="M 0 1 L 10 5 L 0 9 z" />
         </marker>
-        <marker id="arrow-${uid}-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="${PALETTE.found.fill}" />
+        <marker id="arrow-${uid}-hot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path class="arrowhead hot" d="M 0 1 L 10 5 L 0 9 z" />
         </marker>
       </defs>`
     : "";
 
-  return `<div class="svg-container"><svg viewBox="0 0 ${size} ${size}" style="width:100%;max-width:${size}px;height:auto">${markers}${edgeSvg}${nodeSvg}</svg></div>`;
+  return `<div class="svg-wrap"><svg class="viz-svg graph-diagram" role="img" aria-label="Graph with ${nodes.length} nodes and ${edges.length} edges" viewBox="0 0 ${size} ${size}" style="max-width:${size}px">${markers}${edgeSvg}${nodeSvg}</svg></div>`;
 }
 
 const RENDERERS = {
@@ -705,192 +698,77 @@ const RENDERERS = {
   graph: renderGraph,
 };
 
+function sizeLabel(ds) {
+  try {
+    let n;
+    if (ds.type === "hashmap") n = Object.keys(ds.data).length;
+    else if (ds.type === "matrix") return `${ds.data.length}×${Math.max(0, ...ds.data.map((r) => r.length))}`;
+    else if (ds.type === "tree") n = flattenTree(buildTree(ds.data)).length;
+    else if (ds.type === "graph") n = buildGraph(ds).nodes.length;
+    else n = ds.data.length;
+    return `${n} ${ds.type === "tree" || ds.type === "graph" || ds.type === "linkedlist" ? "node" : "item"}${n === 1 ? "" : "s"}`;
+  } catch {
+    return "";
+  }
+}
+
 /** Render one (normalized) data structure. `prevDs` is the same structure from the previous step, if any. */
 export function renderDataStructure(ds, prevDs = null) {
   let body;
+  let changedCount = 0;
   try {
     const ch = diffDs(prevDs, ds);
+    changedCount = ch.changed.size + ch.removed.length;
     body = (RENDERERS[ds.type] || renderArray)(ds, ch);
   } catch (err) {
     body = `<div class="empty-state render-error">Could not render this ${esc(ds.type)}: ${esc(err?.message || err)}</div>`;
   }
+  const wide = ds.type === "tree" || ds.type === "graph" || ds.type === "heap" || ds.type === "priority_queue" || ds.type === "matrix";
   return `
-    <div class="ds-block">
-      <div class="ds-label">${esc(ds.label)} <span class="ds-type">${esc(ds.type)}</span></div>
-      ${body}
-    </div>`;
+    <section class="ds ds-${ds.type}${wide ? " ds-wide" : ""}${changedCount ? " has-changes" : ""}">
+      <header class="ds-head">
+        <h3 class="ds-name">${esc(ds.label)}</h3>
+        <span class="ds-type">${esc(TYPE_NAMES[ds.type] || ds.type)}</span>
+        <span class="ds-size">${esc(sizeLabel(ds))}</span>
+      </header>
+      <div class="ds-body">${body}</div>
+    </section>`;
 }
 
-function renderVariables(vars, prevVars) {
+/** Variable readings; a value that changed this step shows the struck value it replaced. */
+export function renderVariables(vars, prevVars) {
   const entries = Object.entries(vars || {});
   if (!entries.length) return "";
   const changed = diffVariables(prevVars, vars);
+  const had = (k) => prevVars && Object.prototype.hasOwnProperty.call(prevVars, k);
   return `
-    <div class="ds-block">
-      <div class="ds-label">variables</div>
-      <div class="vars">${entries.map(([k, v]) =>
-        `<span class="var-chip ${changed.has(k) ? "changed" : ""}"><span class="var-name">${esc(k)}</span> = <span class="var-val">${esc(v)}</span></span>`
-      ).join("")}</div>
-    </div>`;
+    <dl class="vars" aria-label="Variables">${entries.map(([k, v]) => {
+      const text = fmt(v);
+      const was = changed.has(k) && had(k) ? `<s class="was">${esc(short(fmt(prevVars[k]), 10))}</s>` : "";
+      return `<div class="var-chip${changed.has(k) ? " changed" : ""}"${text.length > 18 ? ` title="${esc(text)}"` : ""}>
+          <dt class="var-name">${esc(k)}</dt><dd class="var-val">${was}<span class="now">${esc(short(text, 18))}</span></dd></div>`;
+    }).join("")}</dl>`;
 }
 
 function dsKey(ds) {
   return `${ds.type}\u0000${ds.label}`;
 }
 
-/** Render the full stage HTML for step `idx` of a normalized trace. */
+/** Render the full stage HTML (variables + structures) for step `idx` of a normalized trace. */
 export function renderStepHtml(trace, idx) {
   const step = trace.steps[idx];
   const prev = idx > 0 ? trace.steps[idx - 1] : null;
   const prevByKey = new Map((prev?.data_structures || []).map((d) => [dsKey(d), d]));
   const vars = renderVariables(step.variables, prev ? prev.variables : null);
   const blocks = step.data_structures.map((ds) => renderDataStructure(ds, prev ? prevByKey.get(dsKey(ds)) || null : null));
-  if (!vars && !blocks.length) return empty("(no data structures in this step)");
-  return vars + blocks.join("");
+  if (!vars && !blocks.length) return empty("Nothing to show at this step");
+  return `${vars}<div class="ds-grid">${blocks.join("")}</div>`;
 }
 
-function collectPointerNames(trace) {
+export function collectPointerNames(trace) {
   const names = [];
   trace.steps.forEach((s) => s.data_structures.forEach((ds) => {
     Object.keys(ds.pointers || {}).forEach((n) => { if (!names.includes(n)) names.push(n); });
   }));
   return names;
-}
-
-// ---------------------------------------------------------------------------
-// Player
-// ---------------------------------------------------------------------------
-
-const LEGEND_KEYS = ["current", "comparing", "highlighted", "visited", "found", "swapping"];
-
-export function createVisualizerPlayer(dom) {
-  let trace = null;
-  let currentIdx = 0;
-  let timer = null;
-
-  function renderCode(code) {
-    if (!dom.codePanel) return;
-    if (!code) {
-      dom.codePanel.classList.add("hidden");
-      dom.codePanel.innerHTML = "";
-      return;
-    }
-    dom.codePanel.innerHTML = code.split("\n").map((line, i) =>
-      `<div class="code-line" data-line="${i + 1}"><span class="ln">${i + 1}</span><span class="lc">${esc(line) || " "}</span></div>`
-    ).join("");
-    dom.codePanel.classList.remove("hidden");
-  }
-
-  function highlightLine(line) {
-    if (!dom.codePanel || dom.codePanel.classList.contains("hidden")) return;
-    dom.codePanel.querySelector(".code-line.active")?.classList.remove("active");
-    if (!line) return;
-    const el = dom.codePanel.querySelector(`.code-line[data-line="${line}"]`);
-    if (!el) return;
-    el.classList.add("active");
-    const panel = dom.codePanel;
-    const target = el.offsetTop - panel.clientHeight / 2 + el.offsetHeight / 2;
-    panel.scrollTop = Math.max(0, target);
-  }
-
-  function renderStep(idx) {
-    const steps = trace?.steps || [];
-    if (!steps.length) return;
-    currentIdx = Math.max(0, Math.min(idx, steps.length - 1));
-    const step = steps[currentIdx];
-    const accent = STEP_COLORS[currentIdx % STEP_COLORS.length];
-
-    dom.stepBadge.textContent = `Step ${currentIdx + 1} / ${steps.length}${step.line ? ` · line ${step.line}` : ""}`;
-    dom.stepBadge.style.color = accent;
-    dom.scrubber.value = currentIdx;
-    dom.prevBtn.disabled = currentIdx === 0;
-    dom.nextBtn.disabled = currentIdx === steps.length - 1;
-
-    dom.descBox.style.borderLeftColor = accent;
-    dom.descBox.textContent = step.description || `Step ${currentIdx + 1}`;
-
-    dom.stepPills.querySelectorAll(".pill").forEach((el, i) => {
-      const active = i === currentIdx;
-      el.classList.toggle("active", active);
-      el.style.background = active ? accent : "";
-      el.style.borderColor = active ? accent : "";
-    });
-
-    dom.stage.innerHTML = renderStepHtml(trace, currentIdx);
-    highlightLine(step.line);
-  }
-
-  function stopPlay() {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-    dom.playBtn.textContent = "▶ Play";
-  }
-
-  function togglePlay() {
-    if (!trace?.steps?.length) return;
-    if (timer) {
-      stopPlay();
-      return;
-    }
-    if (currentIdx >= trace.steps.length - 1) renderStep(0);
-    dom.playBtn.textContent = "⏸ Pause";
-    const delay = Number(dom.speedSelect.value) || 950;
-    timer = setInterval(() => {
-      if (currentIdx >= trace.steps.length - 1) {
-        stopPlay();
-        return;
-      }
-      renderStep(currentIdx + 1);
-    }, delay);
-  }
-
-  dom.prevBtn.addEventListener("click", () => { stopPlay(); renderStep(currentIdx - 1); });
-  dom.nextBtn.addEventListener("click", () => { stopPlay(); renderStep(currentIdx + 1); });
-  dom.playBtn.addEventListener("click", togglePlay);
-  dom.scrubber.addEventListener("input", (e) => { stopPlay(); renderStep(Number(e.target.value)); });
-  dom.speedSelect.addEventListener("change", () => {
-    if (timer) { stopPlay(); togglePlay(); }
-  });
-  dom.stepPills.addEventListener("click", (e) => {
-    const btn = e.target.closest(".pill");
-    if (btn) { stopPlay(); renderStep(Number(btn.dataset.idx)); }
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (!trace?.steps?.length || e.metaKey || e.ctrlKey || e.altKey) return;
-    const tag = document.activeElement?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    if (e.key === "ArrowRight") { e.preventDefault(); stopPlay(); renderStep(currentIdx + 1); }
-    else if (e.key === "ArrowLeft") { e.preventDefault(); stopPlay(); renderStep(currentIdx - 1); }
-    else if (e.key === "Home") { e.preventDefault(); stopPlay(); renderStep(0); }
-    else if (e.key === "End") { e.preventDefault(); stopPlay(); renderStep(trace.steps.length - 1); }
-    else if (e.key === " " && tag !== "BUTTON") { e.preventDefault(); togglePlay(); }
-  });
-
-  dom.legend.innerHTML = LEGEND_KEYS.map((k) => {
-    const c = getColor(k);
-    return `<div class="legend-item"><span class="legend-swatch" style="background:${c.fill};border-color:${c.stroke}"></span>${k}</div>`;
-  }).join("") + `<div class="legend-item"><span class="legend-swatch legend-changed"></span>changed this step</div>`;
-
-  return {
-    /** Load a raw trace. Throws if the trace is unusable. `opts.code` shows the source with line tracking. */
-    load(rawTrace, opts = {}) {
-      const next = normalizeTrace(rawTrace);
-      stopPlay();
-      trace = next;
-      resetPointerColors(collectPointerNames(trace));
-      const steps = trace.steps;
-      dom.traceTitle.textContent = trace.title;
-      dom.traceTitle.title = trace.title;
-      dom.scrubber.max = Math.max(0, steps.length - 1);
-      dom.stepPills.innerHTML = steps.map((_, i) =>
-        `<button class="pill" data-idx="${i}">${i + 1}</button>`
-      ).join("");
-      renderCode(opts.code ?? trace.code);
-      dom.playerSection.classList.remove("hidden");
-      renderStep(0);
-    },
-  };
 }

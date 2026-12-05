@@ -1,8 +1,8 @@
-"""Self-contained interactive HTML step-by-step algorithm trace renderer.
+"""Standalone HTML export of algorithm traces.
 
-The rendering logic is NOT duplicated here: the page embeds the Chrome extension's
-``visualizer.js`` and ``styles.css`` verbatim, so the standalone HTML export and the
-side panel always render traces identically.
+Rendering logic is NOT duplicated in Python: the exported page embeds the Chrome
+extension's visualizer modules (``extension/src/visualizer``) verbatim, so a trace
+looks and behaves identically in the side panel and in an exported ``.html`` file.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import html
 import json
 import logging
 import re
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -19,23 +19,36 @@ logger = logging.getLogger(__name__)
 
 _PACKAGE_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _PACKAGE_DIR.parents[1]
-_DEFAULT_OUTPUT_DIR = _REPO_ROOT / "output"
+
+#: Default directory for generated files when no ``output_dir`` is given.
+DEFAULT_OUTPUT_DIR = _REPO_ROOT / "output"
 
 # Installed wheels ship the assets inside the package (see pyproject force-include);
 # a source checkout reads them straight from the extension.
-_ASSET_DIRS = (_PACKAGE_DIR / "assets", _REPO_ROOT / "extension" / "sidepanel")
+_ASSET_DIRS = (_PACKAGE_DIR / "assets", _REPO_ROOT / "extension" / "src" / "visualizer")
+
+# Concatenated in dependency order into one inline module.
+_JS_MODULES = ("renderer.js", "highlight.js", "player.js")
+# Stylesheets inlined in cascade order; their relative @import lines are dropped.
+_CSS_FILES = ("tokens.css", "base.css", "visualizer.css")
+_FONTS_URL = "https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap"
+
+_IMPORT_RE = re.compile(r"^import\s[^;]*?;[ \t]*$", re.MULTILINE)
+_EXPORT_RE = re.compile(r"^export\s+", re.MULTILINE)
+_CSS_IMPORT_RE = re.compile(r"^@import\s+url\([\"']?\./[^)]*\);[ \t]*\n?", re.MULTILINE)
 
 
 def safe_filename(title: str, suffix: str, step_number: int | None = None) -> str:
     """Turn a diagram title into a filesystem-safe base filename."""
-    safe = title.lower().replace(" ", "_").replace("—", "_").replace("-", "_")
-    safe = "".join(c for c in safe if c.isalnum() or c == "_") or "trace"
+    safe = re.sub(r"[\s\-—]+", "_", title.lower())
+    safe = re.sub(r"[^a-z0-9_]", "", safe).strip("_") or "trace"
+    safe = re.sub(r"_+", "_", safe)
     return f"{safe}_step_{step_number}" if step_number is not None else f"{safe}_{suffix}"
 
 
-def get_html_output_path(filename: str, output_dir: str | None = None) -> Path:
-    """Resolve the HTML output file path, creating directories as needed."""
-    base_dir = Path(output_dir) if output_dir else _DEFAULT_OUTPUT_DIR
+def get_html_output_path(filename: str, output_dir: str | Path | None = None) -> Path:
+    """Resolve the output file path inside ``output_dir``, creating it if needed."""
+    base_dir = Path(output_dir) if output_dir else DEFAULT_OUTPUT_DIR
     base_dir.mkdir(parents=True, exist_ok=True)
     safe = filename.replace(" ", "_").replace("/", "_")
     if not safe.endswith(".html"):
@@ -43,7 +56,7 @@ def get_html_output_path(filename: str, output_dir: str | None = None) -> Path:
     return base_dir / safe
 
 
-@lru_cache(maxsize=None)
+@cache
 def _load_asset(name: str) -> str:
     for directory in _ASSET_DIRS:
         path = directory / name
@@ -53,13 +66,28 @@ def _load_asset(name: str) -> str:
     raise FileNotFoundError(f"Visualizer asset {name!r} not found (searched: {searched})")
 
 
-@lru_cache(maxsize=None)
-def _player_script() -> str:
-    js = _load_asset("visualizer.js")
-    if re.search(r"</script", js, re.IGNORECASE):
-        raise ValueError("visualizer.js must not contain a closing script tag")
-    # Inline it as a plain module body: `export` adds nothing when nothing imports it.
-    return re.sub(r"^export\s+", "", js, flags=re.MULTILINE)
+@cache
+def player_script() -> str:
+    """The visualizer modules bundled into one inline script body."""
+    parts = []
+    for name in _JS_MODULES:
+        js = _load_asset(name)
+        if re.search(r"</script", js, re.IGNORECASE):
+            raise ValueError(f"{name} must not contain a closing script tag")
+        js = _IMPORT_RE.sub("", js)
+        parts.append(f"// ---- {name} ----\n" + _EXPORT_RE.sub("", js))
+    return "\n".join(parts)
+
+
+@cache
+def player_styles() -> str:
+    """The visualizer stylesheets inlined into one style body."""
+    parts = [_CSS_IMPORT_RE.sub("", _load_asset(name)) for name in _CSS_FILES]
+    # Keep the visualizer's leading header comments (the design stamp) first in the bundle.
+    header = re.match(r"(?:\s*/\*.*?\*/)+\s*", parts[-1], re.DOTALL)
+    if header:
+        parts = [header.group(0).strip(), *parts[:-1], parts[-1][header.end() :]]
+    return "\n".join(parts) + "\n" + _PAGE_CSS
 
 
 def _json_for_script(value: Any) -> str:
@@ -74,21 +102,26 @@ def _json_for_script(value: Any) -> str:
     )
 
 
-_STANDALONE_CSS = """
-body { font-size: 14px; padding: 24px; }
-.app.standalone { max-width: 1180px; margin: 0 auto; }
-.standalone .player-header h2 { font-size: 18px; white-space: normal; }
-.standalone .step-badge { font-size: 12px; }
-.standalone .description-box { font-size: 14px; }
-.standalone .player-body { display: flex; flex-direction: column; gap: 10px; }
-.standalone .player-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-@media (min-width: 900px) {
-  .standalone .player-body:has(.code-panel:not(.hidden)) {
-    display: grid;
-    grid-template-columns: minmax(280px, 420px) 1fr;
-    align-items: start;
-  }
-  .standalone .code-panel { max-height: 72vh; position: sticky; top: 12px; }
+# Page chrome around the wide player; every value goes through the visualizer tokens.
+_PAGE_CSS = """
+.page-bar {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: var(--space-md) var(--space-lg);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+.wordmark { font-size: var(--text-sm); font-weight: 500; font-stretch: var(--stretch-display); color: var(--color-ink); }
+.kbd-hint { margin-left: auto; color: var(--color-muted); font-size: var(--text-xs); }
+.kbd-hint kbd { font: inherit; color: var(--color-ink-2); }
+.page-main { max-width: 1360px; margin: 0 auto; padding: var(--space-lg) var(--space-lg) var(--space-xl); }
+.vz-error { padding: var(--space-md); border: var(--rule-hair) solid var(--color-rule-2); background: var(--color-paper-2); }
+.vz-error::before { content: "error: "; color: var(--color-accent); }
+@media (max-width: 640px) {
+  .kbd-hint { display: none; }
+  .page-bar, .page-main { padding-inline: var(--space-md); }
 }
 """
 
@@ -97,66 +130,36 @@ _PAGE = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="__PAGE_DESCRIPTION__" />
 <title>__PAGE_TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="__FONTS_URL__" />
 <style>
 __STYLES__
-__STANDALONE_CSS__
 </style>
 </head>
-<body>
-  <div class="app standalone">
-    <section id="playerSection" class="player">
-      <div class="player-header">
-        <h2 id="traceTitle">Algorithm Trace</h2>
-        <span class="step-badge" id="stepBadge">Step 1 / 1</span>
-      </div>
-      <div class="controls">
-        <button id="prevBtn" title="Previous (Left Arrow)">← Prev</button>
-        <button id="playBtn" class="primary-btn" title="Play / Pause (Space)">▶ Play</button>
-        <button id="nextBtn" title="Next (Right Arrow)">Next →</button>
-        <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Step" />
-        <select id="speedSelect" title="Playback Speed">
-          <option value="1600">0.5x</option>
-          <option value="950" selected>1x</option>
-          <option value="450">2x</option>
-        </select>
-      </div>
-      <div id="stepPills" class="step-pills"></div>
-      <div class="player-body">
-        <div id="codePanel" class="code-panel hidden"></div>
-        <div class="player-main">
-          <div id="descBox" class="description-box"></div>
-          <main id="stage" class="stage"></main>
-        </div>
-      </div>
-      <div id="legend" class="legend"></div>
-      <p class="hint-text">Shortcuts: ← / → step · Space play/pause · Home / End jump</p>
-    </section>
-  </div>
+<body class="vz-page">
+  <header class="page-bar">
+    <span class="wordmark">Code Visualizer</span>
+    <span class="kbd-hint"><kbd>left</kbd> <kbd>right</kbd> step, <kbd>space</kbd> play</span>
+  </header>
+  <main id="app" class="page-main"></main>
 <script type="module">
 __PLAYER_JS__
 
 const TRACE_DATA = __TRACE_DATA_JSON__;
 const $ = (id) => document.getElementById(id);
-const player = createVisualizerPlayer({
-  playerSection: $("playerSection"),
-  traceTitle: $("traceTitle"),
-  stepBadge: $("stepBadge"),
-  prevBtn: $("prevBtn"),
-  playBtn: $("playBtn"),
-  nextBtn: $("nextBtn"),
-  scrubber: $("scrubber"),
-  speedSelect: $("speedSelect"),
-  stepPills: $("stepPills"),
-  codePanel: $("codePanel"),
-  descBox: $("descBox"),
-  stage: $("stage"),
-  legend: $("legend"),
-});
+const player = createVisualizerPlayer($("app"), { layout: "wide" });
 try {
   player.load(TRACE_DATA);
+  // Deep link: page.html#step=5 opens the trace at step 5.
+  const deepLink = /^#step=([0-9]+)$/.exec(location.hash);
+  if (deepLink) player.show(Number(deepLink[1]) - 1);
 } catch (err) {
-  $("stage").textContent = "Could not load trace: " + (err && err.message ? err.message : err);
+  $("app").innerHTML = '<div class="vz-error"></div>';
+  $("app").firstChild.textContent = "Could not load trace: " + (err && err.message ? err.message : err);
 }
 </script>
 </body>
@@ -171,9 +174,10 @@ def render_trace_html(title: str, steps: list[dict[str, Any]], code: str | None 
         payload["code"] = code
     replacements = {
         "__PAGE_TITLE__": html.escape(title),
-        "__STYLES__": _load_asset("styles.css"),
-        "__STANDALONE_CSS__": _STANDALONE_CSS,
-        "__PLAYER_JS__": _player_script(),
+        "__PAGE_DESCRIPTION__": html.escape(f"Step-by-step execution trace: {title}"),
+        "__FONTS_URL__": html.escape(_FONTS_URL),
+        "__STYLES__": player_styles(),
+        "__PLAYER_JS__": player_script(),
         "__TRACE_DATA_JSON__": _json_for_script(payload),
     }
     # Single pass so placeholder-looking text inside user data is never re-substituted.
@@ -184,10 +188,10 @@ def render_trace_html(title: str, steps: list[dict[str, Any]], code: str | None 
 def render_trace_to_html(
     title: str,
     steps: list[dict[str, Any]],
-    filepath: Path,
+    filepath: str | Path,
     code: str | None = None,
 ) -> Path:
-    """Write a self-contained interactive HTML step-player for an algorithm trace."""
+    """Write a self-contained interactive HTML step player for a trace."""
     filepath = Path(filepath)
     filepath.parent.mkdir(parents=True, exist_ok=True)
     filepath.write_text(render_trace_html(title, steps, code), encoding="utf-8")

@@ -1,4 +1,4 @@
-// Run with: node --test tests/js/
+// Run with: npm test  (or: node --test tests/js/)
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -9,7 +9,7 @@ import {
   normalizeTrace,
   renderDataStructure,
   renderStepHtml,
-} from "../../extension/sidepanel/visualizer.js";
+} from "../../extension/src/visualizer/renderer.js";
 
 const ds = (o) => normalizeTrace({ steps: [{ data_structures: [o] }] }).steps[0].data_structures[0];
 
@@ -63,13 +63,13 @@ test("buildTree accepts nested objects with optional ids", () => {
 
 test("duplicate tree values are highlighted independently by position", () => {
   const html = renderDataStructure(ds({ type: "tree", data: [2, 2, 2], highlights: { 1: "current" } }));
-  assert.equal((html.match(/fill="#ff7043"/g) || []).length, 1);
+  assert.equal((html.match(/st-current/g) || []).length, 1);
 });
 
 test("heap highlights are by index, not value", () => {
   const html = renderDataStructure(ds({ type: "heap", data: [1, 1, 1], highlights: { 2: "found" } }));
-  // one circle in the tree view + one cell in the array view
-  assert.equal((html.match(/#ffd54f/g) || []).length, 2);
+  // one node in the tree view + one cell in the array view
+  assert.equal((html.match(/st-found/g) || []).length, 2);
 });
 
 test("buildGraph supports edge lists, tuples and adjacency lists", () => {
@@ -127,8 +127,9 @@ test("out-of-range pointers are shown, not dropped", () => {
 
 test("linked list cycles are drawn", () => {
   const html = renderDataStructure(ds({ type: "linkedlist", data: [3, 2, 0, -4], connections: [[3, 1]] }));
-  assert.ok(html.includes("→ #1 ↺"));
-  assert.ok(!html.includes("→ null"));
+  assert.ok(html.includes("ll-cycle") && html.includes("↺ #1"));
+  assert.ok(!html.includes("ll-null"));
+  assert.ok(renderDataStructure(ds({ type: "linkedlist", data: [1, 2] })).includes("ll-null"));
 });
 
 test("nested values are formatted as JSON, and HTML is escaped", () => {
@@ -147,4 +148,17 @@ test("every type renders without throwing on odd input", () => {
       assert.ok(!html.includes("render-error"), `${type} with ${JSON.stringify(data)}: ${html}`);
     }
   }
+});
+
+test("unknown highlight states fall back to 'highlighted' and render as classes, not inline colors", () => {
+  const html = renderDataStructure(ds({ type: "array", data: [1, 2], highlights: { 0: "found", 1: "#ff0000" } }));
+  assert.ok(html.includes("st-found"));
+  assert.ok(html.includes("st-highlighted"));
+  assert.ok(!/style="[^"]*background/.test(html), "colors live in CSS");
+});
+
+test("data structure header shows label, type and size", () => {
+  const html = renderDataStructure(ds({ type: "hashmap", label: "seen", data: { a: 1, b: 2 } }));
+  assert.ok(html.includes('class="ds-name">seen<'));
+  assert.ok(html.includes("2 items"));
 });

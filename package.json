@@ -1,0 +1,14 @@
+{
+  "name": "code-visualizer",
+  "private": true,
+  "description": "Chrome extension + shared visualizer for stepping through LeetCode solutions",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/js/",
+    "check": "find extension/src -name '*.js' -print0 | xargs -0 -n1 node --check",
+    "package": "rm -f dist/code-visualizer-extension.zip && mkdir -p dist && cd extension && zip -qr ../dist/code-visualizer-extension.zip . -x '.*' && echo dist/code-visualizer-extension.zip"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
