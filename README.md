@@ -1,4 +1,4 @@
-# Code Visualizer
+# Leetcode Visualizer
 
 Step through your LeetCode solution one line at a time and watch every pointer, node and data structure change.
 
