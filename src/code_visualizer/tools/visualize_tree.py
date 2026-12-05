@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from code_visualizer.html_renderer import render_trace_to_html, get_html_output_path
+from code_visualizer.html_renderer import get_html_output_path, render_trace_to_html, safe_filename
 
 
 def visualize_tree_diagram(
@@ -33,9 +33,7 @@ def visualize_tree_diagram(
         }],
     }]
 
-    safe_title = title.lower().replace(" ", "_").replace("—", "_").replace("-", "_")
-    safe_title = "".join(c for c in safe_title if c.isalnum() or c == "_")
-    filename = f"{safe_title}_step_{step_number}" if step_number is not None else f"{safe_title}_tree"
+    filename = safe_filename(title, "tree", step_number)
     abs_path = render_trace_to_html(
         title=title,
         steps=steps,

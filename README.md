@@ -1,148 +1,54 @@
-# 🎨 Code Visualizer MCP
+# 🎨 LeetCode Code Visualizer
 
-An MCP server that generates **Excalidraw diagrams** to visualize algorithm execution step-by-step. Give it your code + an example input, and get a single `.excalidraw` file showing every iteration.
-
-![Python](https://img.shields.io/badge/Python-3.10+-blue)
-![License](https://img.shields.io/badge/License-MIT-green)
-![MCP](https://img.shields.io/badge/MCP-Compatible-purple)
-
-![Code Visualizer Output](examples/image.png)
+An interactive **Chrome Side Panel Extension** (Manifest V3) and **Python HTML/SVG Visualizer** for stepping through LeetCode algorithm executions visually.
 
 ---
 
 ## ✨ Features
 
-- **Single-file traces** — All iterations in ONE `.excalidraw` diagram
-- **12 data structures** — Array, LinkedList, Tree, Graph, HashMap, Stack, Queue, Matrix, Heap, Trie, Priority Queue, Set
-- **Dark-mode palette** — YouTube-friendly colors with semantic highlighting
-- **MCP + CLI** — Use via AI assistants (Claude, Cursor, Gemini) or command line
-
-## 📐 Supported Data Structures
-
-| Data Structure | Type Key | Visualization |
-|:---|:---|:---|
-| Array | `array` | Horizontal cells with index labels + pointer arrows |
-| Linked List | `linkedlist` | Nodes with next-pointers and cycle detection |
-| Binary Tree | `tree` | Hierarchical layout with parent-child edges |
-| Graph | `graph` | Circular layout with directed/undirected edges |
-| HashMap | `hashmap` | Vertical key-value pair list |
-| Stack | `stack` | Vertical cells with TOP label |
-| Queue | `queue` | Horizontal cells with FRONT/REAR labels |
-| Matrix | `matrix` | 2D grid with row/col labels |
-| Heap | `heap` | Binary tree + array representation |
-| Priority Queue | `priority_queue` | Same as heap |
-| Trie | `trie` | Tree with character-labeled edges |
-| Set | `set` | Rounded-rectangle collection |
+- **Chrome Side Panel Extension** — Visualize directly alongside any `leetcode.com/problems/*` page.
+- **Multi-Provider LLM Tracing** — Choose **Google Gemini API**, **Ollama (Local)**, or any **OpenAI-compatible** endpoint (OpenRouter, Groq, LM Studio).
+- **Interactive Step Player** — Play/Pause, Next/Prev, timeline scrubber, speed control (`0.5x`–`2x`), and keyboard shortcuts (`←`/`→`, `Space`, `Home`/`End`).
+- **11 Data Structures** — `array`, `queue`, `stack`, `hashmap`, `set`, `matrix`, `linkedlist`, `tree` (LeetCode level-order lists like `[3,9,20,null,null,15,7]`), `heap`, `priority_queue`, `graph`.
+- **See what changed** — every step outlines the cells, keys, nodes and variables that changed since the previous step, and lists values that were popped or deleted.
+- **Code + variables** — the solution is shown with the executing line highlighted, next to a panel of scalar variables.
+- **Standalone HTML Export** — Generate self-contained `.html` algorithm traces via CLI or optional MCP server (`uv run code-visualizer`).
 
 ---
 
-## 🚀 Quick Start
+## 🧩 Chrome Extension Quick Start
 
-### Prerequisites
+1. Open Chrome and go to `chrome://extensions`.
+2. Enable **Developer mode** (top right).
+3. Click **Load unpacked** and select the [`extension/`](extension/) folder.
+4. Open any LeetCode problem (`https://leetcode.com/problems/...`) and click the **Code Visualizer** extension icon to open the Side Panel.
+5. Click **⚙ Settings** to choose your LLM provider:
+   - **Google Gemini API:** Paste your API key (default model: `gemini-2.5-flash`).
+   - **Ollama (Local):** Start Ollama with CORS enabled so the extension can reach it:
+     ```bash
+     OLLAMA_ORIGINS="*" ollama serve
+     ```
+     Then select **Ollama (Local)** and your local model (e.g., `qwen2.5-coder:7b`).
+   - **OpenAI / Compatible:** Set your Base URL (e.g. `https://api.openai.com/v1`) and API key.
+6. Click **⟳ Grab from LeetCode** → **✨ Visualize Execution** (or click **Demo** to try the built-in Sliding Window Maximum trace without an API key).
 
-- Python 3.10+
-- [uv](https://docs.astral.sh/uv/) (recommended) or pip
+---
 
-### Installation
+## 🐍 Python CLI & Optional MCP Server
 
 ```bash
-git clone https://github.com/your-username/code-visualizer-mcp.git
-cd code-visualizer-mcp
+# Install dependencies
 uv sync
-```
 
-### 🔌 Client Integration & Ways to Use
+# Run tests (Python + renderer)
+uv run pytest -v
+node --test tests/js/
 
-This MCP server is standard Model Context Protocol compliant and works with a variety of AI assistants and IDEs:
-
-#### 1. Claude Desktop
-Add to `claude_desktop_config.json` (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS or `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
-
-```json
-{
-  "mcpServers": {
-    "code-visualizer": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/absolute/path/to/code-visualizer-mcp",
-        "run",
-        "code-visualizer"
-      ]
-    }
-  }
-}
-```
-
-#### 2. Google Antigravity (AGY)
-Add to your Antigravity MCP config file (`~/.gemini/antigravity/mcp_config.json` or your project settings):
-
-```json
-{
-  "mcpServers": {
-    "code-visualizer": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/absolute/path/to/code-visualizer-mcp",
-        "run",
-        "code-visualizer"
-      ]
-    }
-  }
-}
-```
-
-#### 3. Cursor IDE
-1. Open **Cursor Settings** > **Features** > **MCP**.
-2. Click **+ Add New MCP Server**.
-3. Set **Name**: `code-visualizer`, **Type**: `stdio`
-4. Set **Command**:
-   ```bash
-   uv --directory /absolute/path/to/code-visualizer-mcp run code-visualizer
-   ```
-
-#### 4. VS Code (Cline / Roo Code / Continue)
-Add to your extension's MCP settings file (e.g. `cline_mcp_settings.json`):
-
-```json
-{
-  "mcpServers": {
-    "code-visualizer": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/absolute/path/to/code-visualizer-mcp",
-        "run",
-        "code-visualizer"
-      ]
-    }
-  }
-}
-```
-
-#### 5. MCP Inspector (Interactive Testing)
-To test and debug tools directly in a browser UI without an AI assistant:
-
-```bash
-npx @modelcontextprotocol/inspector uv --directory /absolute/path/to/code-visualizer-mcp run code-visualizer
-```
-
-### CLI Usage
-
-```bash
-# Generate an array diagram
-uv run python examples/generate_cli.py array \
-  --title "Two Sum" \
-  --data "2,7,11,15" \
-  --highlights "0:visited,1:found" \
-  --pointers "i:1"
-
-# Generate a full algorithm trace
+# Generate an interactive HTML trace from Python
 uv run python examples/sliding_window_maximum.py
 ```
 
-Output files are saved to the `output/` directory as `.excalidraw` files. Open them at [excalidraw.com](https://excalidraw.com) or in the VS Code Excalidraw extension.
+Generated HTML files are saved to `output/` and open directly in any browser.
 
 ---
 
@@ -150,70 +56,29 @@ Output files are saved to the `output/` directory as `.excalidraw` files. Open t
 
 ```
 code-visualizer-mcp/
-├── pyproject.toml                 # Project config, dependencies, entry points
-├── LICENSE
-├── README.md
+├── extension/                       # Manifest V3 Chrome Extension
+│   ├── manifest.json                # MV3 config (Side Panel + LeetCode content script)
+│   ├── background.js                # Opens Side Panel on action click
+│   ├── icons/                       # Extension icons (16, 48, 128px)
+│   └── sidepanel/
+│       ├── index.html               # Side Panel UI
+│       ├── styles.css               # Dark-mode styling
+│       ├── app.js                   # Settings, LeetCode grabber & orchestration
+│       ├── leetcode-extract.js      # Reads title, full Monaco code & test input from the tab
+│       ├── llm.js                   # Gemini, Ollama & OpenAI-compatible clients
+│       └── visualizer.js            # Shared renderer + step player (also embedded in HTML exports)
 │
-├── src/code_visualizer/           # Main package
-│   ├── __init__.py
-│   ├── server.py                  # MCP server entry point (FastMCP)
-│   ├── renderer.py                # Excalidraw JSON file writer
-│   │
-│   ├── primitives/                # Low-level element factories
-│   │   ├── elements.py            # make_rectangle, make_ellipse, make_arrow, ...
-│   │   ├── colors.py              # Semantic color palette (PALETTE, get_color)
-│   │   └── styles.py              # Style presets (CELL_STYLE, NODE_STYLE, ...)
-│   │
-│   ├── layout/                    # Spatial position calculators
-│   │   ├── linear.py              # Arrays, matrices, stacks, queues, hashmaps, sets
-│   │   ├── tree_layout.py         # Binary trees, heaps, tries
-│   │   └── graph_layout.py        # Circular graph layout
-│   │
-│   └── tools/                     # MCP tool implementations
-│       ├── visualize_array.py     # Array + hashmap diagrams
-│       ├── visualize_linkedlist.py
-│       ├── visualize_tree.py
-│       ├── visualize_graph.py
-│       └── visualize_trace.py     # ⭐ Multi-step trace (primary tool)
+├── src/code_visualizer/             # Python HTML generator & optional MCP server
+│   ├── html_renderer.py             # Wraps the shared renderer into a standalone .html
+│   ├── server.py                    # FastMCP server entry point
+│   ├── primitives/colors.py         # Semantic color palette
+│   └── tools/                       # Array, LinkedList, Tree, Graph & Trace tools
 │
-├── tests/                         # Test suite
-│   ├── conftest.py                # Shared fixtures
-│   ├── test_primitives.py         # Element factory tests
-│   └── test_tools.py              # Tool integration tests
-│
-├── examples/                      # Usage examples
-│   ├── generate_cli.py            # CLI diagram generator
-│   └── sliding_window_maximum.py  # Full algorithm trace example
-│
-├── docs/
-│   └── architecture.md            # System architecture & workflow guide
-│
-└── output/                        # Generated .excalidraw files 
+├── examples/                        # CLI & trace scripts
+├── tests/                           # Pytest suite + tests/js (node --test)
+├── docs/architecture.md             # System architecture
+└── pyproject.toml
 ```
-
----
-
-## 🧪 Running Tests
-
-```bash
-uv run pytest -v
-```
-
----
-
-## 🎨 Color Palette
-
-| Color Name | Use Case | Preview |
-|:---|:---|:---|
-| `default` | Unvisited elements | ⬛ |
-| `current` | Currently processing | 🟧 |
-| `highlighted` | Active window/range | 🟦 |
-| `visited` | Already processed | ⬜ |
-| `found` | Match / answer found | 🟨 |
-| `comparing` | Being compared | 🟠 |
-| `swapping` | Being swapped | 🩷 |
-| `pointer_a` / `pointer_b` / `pointer_c` | Named pointers | 🟩🟪💛 |
-| `success` / `error` | Result indicators | ✅❌ |
 
 ---
 

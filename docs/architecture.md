@@ -1,84 +1,35 @@
-# 🔄 System Architecture & Workflow Guide
+# 🔄 System Architecture
 
-This document explains how the **Code Visualizer MCP Server** operates — from prompt to generated `.excalidraw` diagram.
+This project provides two ways to generate interactive step-by-step LeetCode visualizations:
+
+1. **Chrome Extension (Manifest V3 + Side Panel)** — Primary workflow directly on `leetcode.com` (no MCP required).
+2. **Python HTML Generator + Optional MCP Server** — Local script/CLI and IDE assistant integration.
 
 ---
 
-## 📐 Architecture Diagram
+## 🧩 Chrome Extension Architecture
+
+```mermaid
+flowchart LR
+    LC["LeetCode Problem Page"] -- "leetcode-extract.js\n(title, code, input)" --> SP["Side Panel UI\n(app.js)"]
+    SP -- "Gemini / Ollama / OpenAI" --> LLM["LLM Provider\n(llm.js)"]
+    LLM -- "Structured steps JSON" --> VIZ["Interactive Player\n(visualizer.js)"]
+```
+
+- `extension/sidepanel/leetcode-extract.js` is injected on demand (`chrome.scripting`, MAIN world) and reads the complete solution from Monaco's text model. The editor DOM only holds the lines currently on screen, so DOM scraping is kept only as a fallback and the user is warned when it is used.
+- `extension/sidepanel/llm.js` sends the line-numbered code and test input to the selected provider (`gemini`, `ollama`, or `openai`), recovers the JSON even when wrapped in prose, and validates it with `normalizeTrace()`.
+- `extension/sidepanel/visualizer.js` is the **single renderer**. It normalizes LLM output (type aliases, LeetCode level-order trees, adjacency lists, nested values), diffs each step against the previous one to mark changes, tracks the executing code line, and isolates render errors per data structure.
+
+---
+
+## 🐍 Python Package Architecture
 
 ```mermaid
 flowchart TD
-    User["👤 User Prompt"] --> LLM["🤖 AI Assistant\n(Claude, Cursor, Gemini)"]
-    LLM -- JSON-RPC over stdio --> Server["🔌 MCP Server\nserver.py"]
-    
-    subgraph Pipeline ["🛠️ Diagram Pipeline"]
-        Server --> Tools["🧰 Tools\ntools/"]
-        Tools --> Layout["📐 Layout Engine\nlayout/"]
-        Tools --> Primitives["🎨 Primitives\nprimitives/"]
-        Primitives --> Renderer["🖼️ Renderer\nrenderer.py"]
-    end
-    
-    Renderer -- Write JSON --> File["📄 .excalidraw File"]
-    File --> Excalidraw["✨ Excalidraw Canvas"]
-
-    subgraph CLI ["💻 CLI Alternative"]
-        Script["python examples/*.py"] --> Tools
-    end
+    Tools["tools/\n(visualize_trace, array, tree, graph, linkedlist)"] --> Renderer["html_renderer.py"]
+    Colors["primitives/colors.py"] --> Renderer
+    Renderer --> HTML["output/*.html\n(Self-contained player)"]
+    Server["server.py (Optional FastMCP)"] --> Tools
 ```
 
----
-
-## 🔍 Execution Flow
-
-### 1. Prompt → Tool Selection
-The user types a prompt. The AI selects the appropriate MCP tool — usually `visualize_trace` for full algorithm walkthroughs.
-
-### 2. MCP Server (`server.py`)
-- Runs via `FastMCP` over stdio (stdout reserved for JSON-RPC, logs → stderr)
-- Exposes 6 tools: `visualize_trace`, `visualize_array`, `visualize_linkedlist`, `visualize_tree`, `visualize_graph`, `visualize_hashmap`
-
-### 3. Tool Logic (`tools/`)
-Each tool module:
-1. Parses input data and highlight/pointer specifications
-2. Calls layout functions to compute (x, y) positions
-3. Calls primitive factories to create Excalidraw JSON elements
-4. Passes elements to the renderer
-
-### 4. Layout Engine (`layout/`)
-- `linear.py` — Arrays, matrices, strings, stacks, queues, hashmaps, sets, priority queues
-- `tree_layout.py` — Binary trees (in-order traversal positioning), heaps, tries
-- `graph_layout.py` — Circular graph layout using trigonometric positioning
-
-### 5. Primitives (`primitives/`)
-- `elements.py` — Factory functions: `make_rectangle`, `make_ellipse`, `make_arrow`, `make_text`, `make_line`, `make_diamond`
-- `colors.py` — Semantic color palette (`current`, `highlighted`, `visited`, `found`, etc.)
-- `styles.py` — Excalidraw property presets (`CELL_STYLE`, `NODE_STYLE`, `HIGHLIGHT_STYLE`, etc.)
-
-### 6. Renderer (`renderer.py`)
-Wraps all elements in the Excalidraw JSON schema and writes to `output/`:
-```json
-{
-  "type": "excalidraw",
-  "version": 2,
-  "source": "https://excalidraw.com",
-  "elements": [...],
-  "appState": { "viewBackgroundColor": "#1e1e1e" },
-  "files": {}
-}
-```
-
----
-
-## 🛠️ How to Extend
-
-### Add a New Color
-Edit `primitives/colors.py` → add entry to `PALETTE` dict.
-
-### Add a New Data Structure
-1. Add layout function in `layout/` (returns `{cells, total_width, total_height}`)
-2. Add renderer in `tools/visualize_trace.py` (`_render_<ds>_ds()`)
-3. Register in `_DS_RENDERERS` dispatcher dict
-4. Optionally add standalone tool in `tools/` and expose in `server.py`
-
-### Modify Canvas Styling
-Edit `primitives/styles.py` — change `roughness`, `strokeWidth`, `fontFamily`, background color.
+Every Python tool formats its data into the shared `steps` schema and delegates to `render_trace_to_html()` in `src/code_visualizer/html_renderer.py`, which embeds the extension's `visualizer.js` and `styles.css` verbatim (wheels ship them under `code_visualizer/assets/`). There is exactly one renderer to maintain.

@@ -47,6 +47,7 @@ mcp = FastMCP(
 def visualize_trace(
     title: str,
     steps: list[dict[str, Any]],
+    code: str | None = None,
 ) -> str:
     """Generate a SINGLE interactive HTML player containing ALL iterations of an algorithm.
 
@@ -54,16 +55,26 @@ def visualize_trace(
 
     Args:
         title: Problem title (e.g., "Sliding Window Maximum — nums=[8,7,6,9], k=2").
-        steps: List of step dicts for each iteration. Each step has:
-            - step_number (int): 1-based iteration index.
-            - description (str): What happens in this step.
-            - data_structures (list): Data structure states, each with:
-                - type: "array"|"hashmap"|"queue"|"stack"|"matrix"|"tree"|"heap"|
-                        "priority_queue"|"set"|"trie"|"graph"|"linkedlist"
-                - data: The values
-                - pointers: {"l": 0, "r": 1} (optional)
-                - highlights: {"0": "current", "1": "found"} (optional)
-                - label: "s2" (optional label above the DS)
+        steps: List of step dicts, each a snapshot AFTER the step's action:
+            - description (str): What happens in this step, citing concrete values.
+            - line (int, optional): 1-based line of `code` executed in this step.
+            - variables (dict, optional): Scalar variables, e.g. {"i": 2, "best": 5}.
+            - data_structures (list): Include every structure on every step with a
+              stable label, so the player can mark what changed. Each has:
+                - type: "array"|"queue"|"stack"|"set"|"hashmap"|"matrix"|"linkedlist"|
+                        "tree"|"heap"|"priority_queue"|"graph"
+                - label: variable name (e.g. "nums")
+                - data: list for array/queue/stack/set/linkedlist/heap; object for
+                  hashmap; list of rows for matrix; LeetCode level-order list
+                  (e.g. [3,9,20,null,null,15,7]) for tree.
+                - pointers: {"l": 0, "r": 1} (optional; matrix uses {"p": [r, c]})
+                - highlights: {"0": "current", "1": "found"} (optional; keyed by index,
+                  "r,c" for matrix, list position for level-order trees)
+                - graph only: "nodes", "edges" [{"from","to","weight"}], "directed",
+                  "highlighted_edges" [[from, to]].
+                - linkedlist only: "connections" [[tail_index, target_index]] for cycles.
+        code: Optional solution source code shown beside the player with the
+            current `line` highlighted.
 
     Returns:
         JSON string with filepath and step count.
@@ -71,6 +82,7 @@ def visualize_trace(
     result = visualize_trace_diagram(
         title=title,
         steps=steps,
+        code=code,
     )
     return json.dumps(result, indent=2)
 

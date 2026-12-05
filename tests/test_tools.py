@@ -1,10 +1,12 @@
 """Tests for the MCP visualization tools — end-to-end HTML generation and colors."""
 
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
 
+from code_visualizer.html_renderer import render_trace_html
 from code_visualizer.primitives.colors import PALETTE, get_color, get_step_color
 from code_visualizer.tools.visualize_array import (
     visualize_array_diagram,
@@ -197,3 +199,45 @@ class TestVisualizeTrace:
         assert result["step_count"] == 2
         content = _assert_valid_html_output(result, "Two Sum HTML Trace")
         assert "Found complement! Return [0, 1]" in content
+
+
+class TestSharedRenderer:
+    def setup_method(self):
+        self.output_dir = tempfile.mkdtemp()
+
+    def teardown_method(self):
+        shutil.rmtree(self.output_dir, ignore_errors=True)
+
+    def test_embeds_extension_renderer(self):
+        result = visualize_trace_diagram(
+            title="Shared", steps=[{"description": "x", "data_structures": []}], output_dir=self.output_dir
+        )
+        content = Path(result["filepath"]).read_text(encoding="utf-8")
+        assert "function createVisualizerPlayer" in content
+        assert not re.search(r"^export\s", content, re.MULTILINE)
+        assert "__PLAYER_JS__" not in content and "__STYLES__" not in content
+
+    def test_user_data_cannot_break_out_of_script(self):
+        evil = "</script><img src=x onerror=alert(1)>"
+        html = render_trace_html(evil, [{"description": evil, "data_structures": [{"type": "array", "data": [evil]}]}])
+        assert html.count("</script>") == 1
+        assert "<img" not in html
+        payload = html.split("const TRACE_DATA = ", 1)[1].split(";\nconst $", 1)[0]
+        assert json.loads(payload)["steps"][0]["description"] == evil
+
+    def test_placeholders_in_user_data_are_not_substituted(self):
+        html = render_trace_html("__STYLES__", [{"description": "__PLAYER_JS__", "data_structures": []}])
+        payload = html.split("const TRACE_DATA = ", 1)[1].split(";\nconst $", 1)[0]
+        assert json.loads(payload) == {"title": "__STYLES__", "steps": [{"description": "__PLAYER_JS__", "data_structures": []}]}
+
+    def test_code_is_embedded_for_line_tracking(self):
+        code = "def f(x):\n    return x + 1"
+        result = visualize_trace_diagram(
+            title="With Code",
+            steps=[{"description": "ret", "line": 2, "data_structures": []}],
+            output_dir=self.output_dir,
+            code=code,
+        )
+        content = Path(result["filepath"]).read_text(encoding="utf-8")
+        payload = content.split("const TRACE_DATA = ", 1)[1].split(";\nconst $", 1)[0]
+        assert json.loads(payload)["code"] == code

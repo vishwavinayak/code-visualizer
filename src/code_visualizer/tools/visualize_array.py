@@ -4,13 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from code_visualizer.html_renderer import render_trace_to_html, get_html_output_path
+from code_visualizer.html_renderer import get_html_output_path, render_trace_to_html, safe_filename
 
-
-def _sanitize_filename(title: str, suffix: str, step_number: int | None = None) -> str:
-    safe_title = title.lower().replace(" ", "_").replace("—", "_").replace("-", "_")
-    safe_title = "".join(c for c in safe_title if c.isalnum() or c == "_")
-    return f"{safe_title}_step_{step_number}" if step_number is not None else f"{safe_title}_{suffix}"
 
 
 def visualize_array_diagram(
@@ -38,7 +33,7 @@ def visualize_array_diagram(
         }],
     }]
 
-    filename = _sanitize_filename(title, "array", step_number)
+    filename = safe_filename(title, "array", step_number)
     abs_path = render_trace_to_html(
         title=title,
         steps=steps,
@@ -74,7 +69,7 @@ def visualize_hashmap_diagram(
         }],
     }]
 
-    filename = _sanitize_filename(title, "hashmap", step_number)
+    filename = safe_filename(title, "hashmap", step_number)
     abs_path = render_trace_to_html(
         title=title,
         steps=steps,

@@ -28,6 +28,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/code_visualizer"]
 
+# The HTML exporter embeds the extension's renderer: ship it inside the package.
+[tool.hatch.build.targets.wheel.force-include]
+"extension/sidepanel/visualizer.js" = "code_visualizer/assets/visualizer.js"
+"extension/sidepanel/styles.css" = "code_visualizer/assets/styles.css"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
