@@ -23,7 +23,6 @@
 
 /* App additions: the panel and player sizes, square like the rest of Terminal. Dark only: the theme has no light section. */
 :root {
-  --color-scrim: oklch(8% 0.01 150 / 0.7);
   --radius-cell: 0;
   --radius-chip: 0;
   --control-h: 36px;

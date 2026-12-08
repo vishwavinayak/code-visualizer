@@ -1,12 +1,16 @@
-// Open the Side Panel automatically when the user clicks the extension icon.
-chrome.runtime.onInstalled.addListener(() => {
-  if (chrome.sidePanel?.setPanelBehavior) {
-    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-  }
-});
+// Open the panel when the user clicks the toolbar icon.
+// Chrome shows it in the side panel; Firefox and Zen show it in the sidebar.
 
-chrome.runtime.onStartup.addListener(() => {
-  if (chrome.sidePanel?.setPanelBehavior) {
-    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-  }
-});
+function openPanelOnActionClick() {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+}
+
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.runtime.onInstalled.addListener(openPanelOnActionClick);
+  chrome.runtime.onStartup.addListener(openPanelOnActionClick);
+} else if (globalThis.browser?.sidebarAction) {
+  // toggle() must run inside the click handler itself, so no await before it.
+  browser.action.onClicked.addListener(() => {
+    browser.sidebarAction.toggle();
+  });
+}

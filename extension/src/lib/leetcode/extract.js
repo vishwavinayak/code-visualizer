@@ -11,7 +11,8 @@ export function extractLeetCodePage() {
   const out = { title: "", language: "", code: "", codeSource: "", testInput: "", url: location.href };
 
   // --- Title ---------------------------------------------------------------
-  const slug = location.pathname.split("/")[2] || "";
+  // /problems/<slug>/... or /contest/<contest>/problems/<slug>/...
+  const slug = location.pathname.match(/\/problems\/([^/]+)/)?.[1] || "";
   const titleEl =
     document.querySelector('[data-cy="question-title"]') ||
     document.querySelector("div.text-title-large a") ||
@@ -72,6 +73,7 @@ export function extractLeetCodePage() {
 
   // --- Language: the picker button is more specific ("Python3" vs "python") --
   const langBtn =
+    document.querySelector('button[data-e2e-locator="lang-selector-button"]') ||
     document.querySelector('button[id*="headlessui-listbox-button"]') ||
     document.querySelector('[data-cy="lang-select"]');
   const btnText = langBtn?.textContent?.trim().split("\n")[0].trim();
@@ -79,10 +81,18 @@ export function extractLeetCodePage() {
   if (!out.language) out.language = "Unknown";
 
   // --- Test input ----------------------------------------------------------
-  const consoleInput =
-    document.querySelector('[data-e2e-locator="console-testcase-input"] .cm-content') ||
-    document.querySelector('[data-e2e-locator="console-testcase-input"] textarea');
-  const consoleVal = (consoleInput?.value ?? consoleInput?.innerText ?? "").trim();
+  // The Testcase console shows the selected case as one editable field per
+  // parameter, each after a "name =" label: join them into "nums = [2,7], target = 9".
+  const params = Array.from(document.querySelectorAll('[data-e2e-locator="console-testcase-input"]'))
+    .map((el) => {
+      const field = el.querySelector(".cm-content, textarea") || el;
+      const value = (field.value ?? field.innerText ?? "").trim();
+      const label = (el.parentElement?.previousElementSibling?.textContent || "").trim();
+      if (!value) return "";
+      return /^[A-Za-z_$][\w$]*\s*=$/.test(label) ? `${label} ${value}` : value;
+    })
+    .filter(Boolean);
+  const consoleVal = params.join(", ");
   if (consoleVal) {
     out.testInput = consoleVal;
   } else {

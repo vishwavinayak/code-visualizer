@@ -51,3 +51,5 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.per-file-ignores]
 # The exported page template holds long CSS and HTML lines.
 "src/code_visualizer/renderer.py" = ["E501"]
+# LeetCode solutions as pasted: LeetCode supplies List, Optional, ListNode, deque, ...
+"examples/solutions/*.py" = ["F821"]

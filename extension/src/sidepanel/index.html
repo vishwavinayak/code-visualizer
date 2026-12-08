@@ -16,11 +16,6 @@
   <header class="sp-header">
     <span class="wordmark">Code Visualizer</span>
     <span id="previewBadge" class="chip chip-cool" hidden>preview</span>
-    <div class="sp-header-actions">
-      <button id="settingsBtn" class="icon-btn" type="button" title="Model provider settings" aria-label="Model provider settings">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
-      </button>
-    </div>
   </header>
 
   <main class="sp-main">
@@ -28,10 +23,7 @@
     <section id="composer" class="panel composer" aria-labelledby="composerTitle">
       <div class="panel-head">
         <h2 id="composerTitle" class="panel-title">Trace a solution</h2>
-        <button id="providerChip" class="provider-chip" type="button">
-          <span id="providerName">Gemini</span>
-          <span id="providerModel" class="provider-model"></span>
-        </button>
+        <span class="panel-note">Python3</span>
       </div>
 
       <div class="panel-body">
@@ -53,7 +45,7 @@
             <span id="codeMeta" class="field-meta"></span>
             <button id="expandCodeBtn" class="link-btn" type="button">Expand</button>
           </div>
-          <textarea id="codeInput" class="mono" rows="5" spellcheck="false" placeholder="Paste your solution"></textarea>
+          <textarea id="codeInput" class="mono" rows="5" spellcheck="false" placeholder="Paste your Python solution (class Solution)"></textarea>
         </div>
 
         <div id="statusMsg" class="alert" role="status" hidden>
@@ -62,7 +54,7 @@
         </div>
 
         <button id="visualizeBtn" class="btn btn-primary btn-block" type="button" title="Ctrl or Cmd + Enter">Trace this solution</button>
-        <p class="composer-foot">No API key yet? <button id="demoLink" class="link-btn" type="button">Play the demo trace</button></p>
+        <p class="composer-foot">Your code runs here in the browser and is never sent anywhere. <button id="demoLink" class="link-btn" type="button">Play the demo trace</button></p>
       </div>
     </section>
 
@@ -85,7 +77,7 @@
     <!-- Loading -->
     <section id="loadingState" class="panel loading" hidden aria-live="polite">
       <div class="loading-head">
-        <p class="loading-title">Tracing with <span id="loadingProvider"></span></p>
+        <p class="loading-title">Running your solution</p>
         <span id="loadingTime" class="loading-time">0s</span>
         <button id="cancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
       </div>
@@ -100,48 +92,6 @@
     <!-- Player (built by visualizer/player.js) -->
     <div id="player" hidden></div>
   </main>
-
-  <!-- Settings sheet -->
-  <div id="settingsSheet" class="sheet" hidden>
-    <div class="sheet-backdrop" data-close></div>
-    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-      <div class="sheet-head">
-        <h2 id="settingsTitle" class="panel-title">Model provider</h2>
-        <button class="icon-btn" type="button" data-close aria-label="Close settings">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <p class="sheet-sub">Which model traces your code. Keys stay in this browser.</p>
-
-      <div id="providerSeg" class="segmented" role="radiogroup" aria-label="Provider">
-        <button type="button" role="radio" data-provider="gemini">Gemini</button>
-        <button type="button" role="radio" data-provider="ollama">Ollama</button>
-        <button type="button" role="radio" data-provider="openai">OpenAI API</button>
-      </div>
-      <p id="providerHint" class="hint"></p>
-
-      <div class="field">
-        <label for="modelInput">Model</label>
-        <input id="modelInput" class="mono" type="text" autocomplete="off" spellcheck="false" />
-      </div>
-      <div class="field" id="apiKeyField">
-        <label for="apiKeyInput">API key</label>
-        <div class="input-group">
-          <input id="apiKeyInput" class="mono" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false" />
-          <button id="toggleKeyBtn" class="link-btn" type="button">Show</button>
-        </div>
-      </div>
-      <div class="field" id="baseUrlField" hidden>
-        <label for="baseUrlInput">Base URL</label>
-        <input id="baseUrlInput" class="mono" type="text" autocomplete="off" spellcheck="false" />
-      </div>
-
-      <div class="sheet-foot">
-        <span id="savedNote" class="saved-note" role="status">Saved</span>
-        <button class="btn btn-primary" type="button" data-close>Done</button>
-      </div>
-    </div>
-  </div>
 
   <script type="module" src="main.js"></script>
 </body>

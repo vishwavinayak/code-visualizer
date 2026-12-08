@@ -14,8 +14,12 @@ jobs:
         with:
           node-version: 22
       - uses: astral-sh/setup-uv@v5
+      - name: Install (bundles Pyodide and the tracer into extension/vendor)
+        run: npm ci
       - name: JavaScript syntax + tests
         run: npm run check && npm test
+      - name: Firefox build + web-ext lint
+        run: npm run lint:firefox
       - name: Python lint
         run: uv run ruff check src tests examples && uv run ruff format --check src tests examples
       - name: Python tests

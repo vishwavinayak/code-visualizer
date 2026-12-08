@@ -2,7 +2,7 @@
 // side panel ("compact" layout) and HTML exports ("wide" layout) share one UI.
 
 import { STATES, collectPointerNames, esc, normalizeTrace, renderStepHtml, resetPointerColors } from "./renderer.js";
-import { highlightLine } from "./highlight.js";
+import { highlightCode } from "./highlight.js";
 
 const ICONS = {
   first: '<path d="M18 17 11 12l7-5v10Z"/><path d="M7 6v12"/>',
@@ -101,8 +101,8 @@ export function createVisualizerPlayer(mount, { layout = "compact" } = {}) {
     ref.codeCard.hidden = false;
     mount.classList.add("has-code");
     ref.lang.textContent = language && language !== "Unknown" ? language : "";
-    ref.code.innerHTML = code.split("\n").map((line, i) =>
-      `<div class="code-line" data-line="${i + 1}"><span class="ln">${i + 1}</span><span class="lc">${highlightLine(line) || " "}</span></div>`
+    ref.code.innerHTML = highlightCode(code).map((html, i) =>
+      `<div class="code-line" data-line="${i + 1}"><span class="ln">${i + 1}</span><span class="lc">${html || " "}</span></div>`
     ).join("");
     codeLines = [...ref.code.querySelectorAll(".code-line")];
   }

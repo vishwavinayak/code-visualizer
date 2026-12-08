@@ -25,7 +25,7 @@ const HL_BUILTINS = new Set((
   "heapify keys values items sort reverse split join"
 ).split(" "));
 
-const HL_TOKEN = /(\/\/.*$|#(?!include).*$|\/\*.*?\*\/)|("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|`(?:\\.|[^`\\])*`?)|(\b(?:0x[\da-f]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)[lLfF]?\b)|(@?[A-Za-z_$][\w$]*)(\s*\()?/gi;
+const HL_TOKEN = /(\/\/.*$|#(?!include).*$|\/\*.*?(?:\*\/|$))|("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|`(?:\\.|[^`\\])*`?)|(\b(?:0x[\da-f]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)[lLfF]?\b)|(@?[A-Za-z_$][\w$]*)(\s*\()?/gi;
 
 function hlWord(word, call) {
   if (HL_KEYWORDS.has(word)) return `<span class="tk-kw">${esc(word)}</span>`;
@@ -38,13 +38,41 @@ function hlWord(word, call) {
 
 /** Highlight a single line of code; returns HTML. */
 export function highlightLine(line) {
+  return tokenizeLine(line).html;
+}
+
+/**
+ * Highlight a whole source file; returns one HTML string per line. Unlike
+ * highlightLine it follows block comments across lines, such as the
+ * `/** Definition for a binary tree node ... *\/` header of C++ and Java stubs.
+ */
+export function highlightCode(code) {
+  let inBlock = false;
+  return code.split("\n").map((line) => {
+    if (!inBlock) {
+      const { html, open } = tokenizeLine(line);
+      inBlock = open;
+      return html;
+    }
+    const close = line.indexOf("*/");
+    if (close === -1) return line ? `<span class="tk-com">${esc(line)}</span>` : "";
+    const rest = tokenizeLine(line.slice(close + 2));
+    inBlock = rest.open;
+    return `<span class="tk-com">${esc(line.slice(0, close + 2))}</span>${rest.html}`;
+  });
+}
+
+/** Tokenize one line. `open` is true when it ends inside an unclosed block comment. */
+function tokenizeLine(line) {
   let out = "";
   let last = 0;
+  let open = false;
   HL_TOKEN.lastIndex = 0;
   let m;
   while ((m = HL_TOKEN.exec(line))) {
     if (m.index > last) out += esc(line.slice(last, m.index));
     const [whole, comment, str, num, word, call] = m;
+    if (comment) open = comment.startsWith("/*") && !(comment.length >= 4 && comment.endsWith("*/"));
     if (comment) out += `<span class="tk-com">${esc(comment)}</span>`;
     else if (str) out += `<span class="tk-str">${esc(str)}</span>`;
     else if (num) out += `<span class="tk-num">${esc(num)}</span>`;
@@ -53,5 +81,5 @@ export function highlightLine(line) {
     last = m.index + whole.length;
     if (!whole.length) HL_TOKEN.lastIndex++;
   }
-  return out + esc(line.slice(last));
+  return { html: out + esc(line.slice(last)), open };
 }

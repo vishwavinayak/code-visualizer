@@ -1,14 +1,23 @@
 {
   "name": "code-visualizer",
   "private": true,
-  "description": "Chrome extension + shared visualizer for stepping through LeetCode solutions",
+  "description": "Chrome and Firefox (Zen) extension + shared visualizer for stepping through LeetCode solutions",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/vendor-pyodide.mjs",
+    "vendor": "node scripts/vendor-pyodide.mjs",
     "test": "node --test tests/js/",
-    "check": "find extension/src -name '*.js' -print0 | xargs -0 -n1 node --check",
-    "package": "rm -f dist/code-visualizer-extension.zip && mkdir -p dist && cd extension && zip -qr ../dist/code-visualizer-extension.zip . -x '.*' && echo dist/code-visualizer-extension.zip"
+    "check": "find extension/src scripts -name '*.js' -o -name '*.mjs' | xargs -n1 node --check && node scripts/vendor-pyodide.mjs --check",
+    "package": "npm run package:chrome && npm run package:firefox",
+    "package:chrome": "rm -f dist/code-visualizer-chrome.zip && mkdir -p dist && cd extension && zip -qr ../dist/code-visualizer-chrome.zip . -x '.*' && echo dist/code-visualizer-chrome.zip",
+    "build:firefox": "node scripts/build-firefox.mjs",
+    "package:firefox": "npm run build:firefox && rm -f dist/code-visualizer-firefox.zip dist/code-visualizer-firefox.xpi && cd dist/firefox && zip -qr ../code-visualizer-firefox.xpi . -x '.*' && echo dist/code-visualizer-firefox.xpi",
+    "lint:firefox": "npm run build:firefox && npx --yes web-ext lint --source-dir dist/firefox"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "pyodide": "314.0.8"
   }
 }

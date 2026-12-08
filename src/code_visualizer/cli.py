@@ -2,7 +2,8 @@
 
 Examples::
 
-    codeviz trace my_trace.json            # trace JSON (as produced by the extension / an LLM)
+    codeviz run solution.py --input "nums = [2,7,11,15], target = 9"   # run it and trace every step
+    codeviz trace my_trace.json            # render trace JSON (from --json, or written by hand)
     codeviz array 2,7,11,15 --highlights 0:visited,1:found --pointers i:1
     codeviz tree "[3,9,20,null,null,15,7]"
     codeviz linkedlist 1,2,3,4,5 --pointers slow:1,fast:3
@@ -25,6 +26,7 @@ from code_visualizer.diagrams import (
     visualize_trace_diagram,
     visualize_tree_diagram,
 )
+from code_visualizer.tracer import TraceError, trace_solution
 
 
 def _scalar(token: str) -> Any:
@@ -69,6 +71,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("run", parents=[common], help="run a Python LeetCode solution and trace every step")
+    p.add_argument("file", help='a file with `class Solution` ("-" for stdin)')
+    p.add_argument("-i", "--input", required=True, help='test input, e.g. "nums = [2,7,11,15], target = 9"')
+    p.add_argument("--method", help="method of Solution to call (default: the one matching the input)")
+    p.add_argument("--max-steps", type=int, default=80, help="most steps to keep (default 80)")
+    p.add_argument("--json", metavar="PATH", help="also write the trace JSON to PATH")
+
     p = sub.add_parser("trace", parents=[common], help="render a multi-step trace JSON file")
     p.add_argument("file", help='trace JSON: {"title", "code"?, "steps": [...]} ("-" for stdin)')
 
@@ -92,7 +101,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     out = args.output_dir
 
-    if args.command == "trace":
+    if args.command == "run":
+        code = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        try:
+            trace = trace_solution(code, args.input, method=args.method, title=args.title, max_steps=args.max_steps)
+        except TraceError as err:
+            print(f"codeviz run: {err}", file=sys.stderr)
+            return 1
+        if args.json:
+            Path(args.json).write_text(json.dumps(trace, indent=1), encoding="utf-8")
+        result = visualize_trace_diagram(title=trace["title"], steps=trace["steps"], code=trace["code"], output_dir=out)
+        summary = f"{len(trace['steps'])} steps, returned {json.dumps(trace['result'])}"
+        if trace.get("error"):
+            summary = f"{len(trace['steps'])} steps, the solution raised {trace['error']}"
+        print(summary)
+    elif args.command == "trace":
         raw = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
         data = json.loads(raw)
         if isinstance(data, list):

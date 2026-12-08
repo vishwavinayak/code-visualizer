@@ -103,7 +103,7 @@ function ptrTag(name, arrow = "↑") {
 }
 
 // ---------------------------------------------------------------------------
-// Normalization: make LLM / user supplied traces safe and predictable to render
+// Normalization: make traces (from the tracer, JSON files or hand-written) safe and predictable to render
 // ---------------------------------------------------------------------------
 
 function normKey(k) {

@@ -1,14 +1,16 @@
 # Architecture
 
-One visualizer, two hosts: the Chrome side panel and standalone HTML exports.
+One visualizer, two hosts: the extension panel (Chrome side panel, Firefox and Zen sidebar) and standalone HTML exports.
 
 ```mermaid
 flowchart LR
     LC["LeetCode tab"] -- "lib/leetcode/extract.js\n(title, code, test input)" --> SP["Side panel\n(sidepanel/main.js)"]
-    SP -- "lib/llm/*\nGemini · Ollama · OpenAI" --> LLM["LLM"]
-    LLM -- "trace JSON" --> SP
+    SP -- "lib/python/worker.js\n(Pyodide)" --> TR["tracer.py"]
+    TR -- "trace JSON" --> SP
     SP --> VZ["visualizer/\nrenderer · player · highlight · theme · css"]
-    PY["Python: diagrams.py · cli.py"] --> RD["renderer.py"]
+    CLI["codeviz run (cli.py)"] --> TR
+    CLI --> RD["renderer.py"]
+    PY["diagrams.py"] --> RD
     RD -- "bundles verbatim" --> VZ
     RD --> HTML["output/*.html"]
 ```
@@ -32,10 +34,35 @@ Rules that keep the files embeddable (enforced by `tests/python/test_renderer.py
 
 ## Side panel (`extension/src/sidepanel/`, `extension/src/lib/`)
 
-- `lib/leetcode/extract.js` is injected with `chrome.scripting` in the page's MAIN world so it can read the complete solution from Monaco's text model; scraping the editor DOM is only a fallback (it holds only visible lines) and the user is warned when it is used.
-- `lib/llm/prompt.js` holds the system prompt (the trace schema) and numbers code lines so steps can cite them. `providers.js` calls the selected API with an `AbortSignal` for cancelling; `parse.js` recovers JSON from fenced or prose-wrapped answers.
-- `lib/storage.js` uses `chrome.storage.local`, falling back to `localStorage` so the panel can be previewed as a plain page.
+- `lib/leetcode/extract.js` is injected with `scripting.executeScript` in the page's MAIN world so it can read the complete solution from Monaco's text model; scraping the editor DOM is only a fallback (it holds only visible lines) and the user is warned when it is used.
+- `lib/python/run.js` starts `worker.js` (a module worker), which loads Pyodide and `tracer.py` from `extension/vendor/` and runs the solution; Cancel terminates the worker. Only Python is accepted: `isPython()` checks the LeetCode language or, for pasted code, looks for a Python `class Solution`.
+- `lib/ext.js` exports `ext`, the extension API (`browser` in Firefox and Zen, `chrome` in Chrome). Without it the panel runs as a plain page for previewing, with everything but **Grab**.
+- The extension asks for `leetcode.com` only and sends nothing anywhere: the Firefox manifest declares `data_collection_permissions: none`.
+
+## Firefox and Zen
+
+Both browsers run the same `extension/src` files. Only the manifest differs, and `scripts/build-firefox.mjs` derives it from `extension/manifest.json` (tested in `tests/js/firefox-manifest.test.mjs`):
+
+| Chrome | Firefox / Zen |
+| --- | --- |
+| `side_panel` + `sidePanel` permission | `sidebar_action` |
+| `background.service_worker` | `background.scripts` (event page) |
+| `minimum_chrome_version: 123` | `browser_specific_settings.gecko`: fixed add-on ID, `strict_min_version: 128.0` (first release with `executeScript` in the MAIN world) |
+
+`background.js` checks which API exists: Chrome gets `sidePanel.setPanelBehavior`, Firefox toggles the sidebar from `action.onClicked`. Firefox may hold back host permissions until the user agrees, so the panel calls `permissions.request` at the start of the **Grab** click; it resolves at once when access is already granted.
 - `sidepanel/main.js` owns the view state: empty → loading → trace, with the input form collapsing to a summary bar while a trace is open.
+
+## The tracer (`src/code_visualizer/tracer.py`)
+
+Traces come from running the solution. `trace_solution(code, test_input)`:
+
+1. runs LeetCode's implicit imports and `ListNode` / `TreeNode`, then the solution;
+2. parses the input (`nums = [2,7], target = 9`, or one value per line), picks the `Solution` method whose parameters match, and builds linked lists and trees for arguments annotated with those types (`pos` links a cycle);
+3. calls the method under `sys.settrace`, taking a snapshot of every user frame after each line, call and return, with limits on lines (200,000) and time (10 s);
+4. maps each snapshot to the trace schema: containers by type and use (`heapq` calls make a heap, grids a matrix), node structures drawn whole with every variable on one of their nodes as a pointer, ints used as subscripts or loop indexes as array pointers. A structure keeps its name while the variable it is named after still points into it;
+5. keeps at most `max_steps` steps (loop iterations and structure changes first) and writes each description from the difference with the step before.
+
+The same file runs in two places. The CLI (`codeviz run`) imports it. The extension runs it in Pyodide inside a module worker (`extension/src/lib/python/`), so a long run never blocks the panel and Cancel terminates the worker. `npm install` copies Pyodide and `tracer.py` into `extension/vendor/` (`scripts/vendor-pyodide.mjs`); extension pages allow WebAssembly through `'wasm-unsafe-eval'` in the manifest's CSP.
 
 ## Trace schema
 

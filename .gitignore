@@ -31,6 +31,8 @@ uv.lock
 output/
 
 # Local tooling
+# Pyodide and the tracer, copied in by `npm install` (scripts/vendor-pyodide.mjs)
+extension/vendor/
 dist/
 node_modules/
 .claude/launch.json

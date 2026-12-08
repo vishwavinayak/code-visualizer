@@ -1,5 +1,5 @@
 // Built-in trace for "239. Sliding Window Maximum", shown by the Demo button so the
-// visualizer can be explored without an API key.
+// visualizer can be explored without a LeetCode tab.
 
 const DEMO_CODE = `class Solution:
     def maxSlidingWindow(self, nums: List[int], k: int) -> List[int]:
